@@ -1,3 +1,24 @@
+# [1.2.0](https://github.com/HiromiShikata/replace-all-words/compare/v1.1.15...v1.2.0) (2026-11-29)
+
+
+### Bug Fixes
+
+* **ci:** add --ignore-unknown to prettier to prevent failures on unparseable file types ([#411](https://github.com/HiromiShikata/replace-all-words/issues/411)) ([f9efa62](https://github.com/HiromiShikata/replace-all-words/commit/f9efa62bf7dadc5f005c00190a0919150bc100c6))
+* **deps:** bump lodash from 4.17.21 to 4.18.1 ([#333](https://github.com/HiromiShikata/replace-all-words/issues/333)) ([32ad5a4](https://github.com/HiromiShikata/replace-all-words/commit/32ad5a4089923c1f3848c7683b0546ffc38a8363))
+* **deps:** bump lodash-es from 4.17.21 to 4.18.1 ([#331](https://github.com/HiromiShikata/replace-all-words/issues/331)) ([a76f43d](https://github.com/HiromiShikata/replace-all-words/commit/a76f43d4b3486f49eeb5d4779fec438e962e40b0))
+* **deps:** update dependency commander to v15 ([#385](https://github.com/HiromiShikata/replace-all-words/issues/385)) ([9fbab11](https://github.com/HiromiShikata/replace-all-words/commit/9fbab11986cd891e93d91b4785f9f6ed324b52e4))
+* **deps:** update dependency dotenv to v18 ([#481](https://github.com/HiromiShikata/replace-all-words/issues/481)) ([f1dec68](https://github.com/HiromiShikata/replace-all-words/commit/f1dec680c1f3eb6abc8a9b8ad9d8b8a1c1aa6452))
+* **deps:** update handlebars to resolve open critical-severity dependency vulnerabilities ([#501](https://github.com/HiromiShikata/replace-all-words/issues/501)) ([b051708](https://github.com/HiromiShikata/replace-all-words/commit/b05170867fb06558a8d9a7ea1f2b0490441b66f4))
+* **security:** Open ReDoS vulnerability: unescaped CLI word arguments compiled as live regex ([#510](https://github.com/HiromiShikata/replace-all-words/issues/510)) ([0b4f9bc](https://github.com/HiromiShikata/replace-all-words/commit/0b4f9bca02276a4410841e2f40876308bb3ef299))
+* **test:** replace removed jest matcher aliases with jest 30 equivalents ([b0ebfc7](https://github.com/HiromiShikata/replace-all-words/commit/b0ebfc7846db1741caf813602108ef968484fa1a))
+* **tsconfig:** add explicit rootDir to tsconfig.build.json for TypeScript 6 ([e2f4abc](https://github.com/HiromiShikata/replace-all-words/commit/e2f4abc996b524c8aa9a6cae4155abb2ca8cdb5c))
+* **tsconfig:** add explicit types for jest and node for TypeScript 6 compatibility ([64118dd](https://github.com/HiromiShikata/replace-all-words/commit/64118dd7c1c37958488d75087e600cb0a82cd05c))
+
+
+### Features
+
+* add hardened .npmrc to mitigate npm supply-chain attacks ([b4c666b](https://github.com/HiromiShikata/replace-all-words/commit/b4c666bbd40c2977cbd6ce978ea7cca12e147c31)), closes [#368](https://github.com/HiromiShikata/replace-all-words/issues/368)
+
 ## [1.1.15](https://github.com/HiromiShikata/replace-all-words/compare/v1.1.14...v1.1.15) (2025-09-13)
 
 
