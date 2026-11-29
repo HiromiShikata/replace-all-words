@@ -1,3 +1,10 @@
+## [1.2.1](https://github.com/HiromiShikata/replace-all-words/compare/v1.2.0...v1.2.1) (2026-11-29)
+
+
+### Bug Fixes
+
+* **ci:** stop persisting write token during format install ([#535](https://github.com/HiromiShikata/replace-all-words/issues/535)) ([d0879e9](https://github.com/HiromiShikata/replace-all-words/commit/d0879e9866dec2a67adcc3f125ef53a7f04060c2))
+
 # [1.2.0](https://github.com/HiromiShikata/replace-all-words/compare/v1.1.15...v1.2.0) (2026-11-29)
 
 
