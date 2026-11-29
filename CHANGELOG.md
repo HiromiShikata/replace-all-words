@@ -1,3 +1,10 @@
+## [1.2.2](https://github.com/HiromiShikata/replace-all-words/compare/v1.2.1...v1.2.2) (2026-11-29)
+
+
+### Bug Fixes
+
+* **ci:** refuse formatter patches that touch .github ([#537](https://github.com/HiromiShikata/replace-all-words/issues/537)) ([69ffa8a](https://github.com/HiromiShikata/replace-all-words/commit/69ffa8a7eedfe83eeb990e9968b2e253af1cdb73))
+
 ## [1.2.1](https://github.com/HiromiShikata/replace-all-words/compare/v1.2.0...v1.2.1) (2026-11-29)
 
 
