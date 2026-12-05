@@ -3,6 +3,7 @@ export interface FileRepository {
   renameSync: (oldPath: string, newPath: string) => void;
   entryExistsSync: (path: string) => boolean;
   lstatSync: (path: string) => { isDirectory: () => boolean };
+  isSameEntrySync: (pathA: string, pathB: string) => boolean;
   isSymbolicLinkSync: (path: string) => boolean;
   isUtf8TextFileSync: (path: string) => boolean;
   statSync: (path: string) => { isFile: () => boolean };

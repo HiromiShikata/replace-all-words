@@ -36,6 +36,27 @@ describe('FsFileRepository', () => {
     fs.rmSync(directory, { recursive: true });
   });
 
+  test('isSameEntrySync is true for one entry and false for two different entries', () => {
+    const directory = createDirectory();
+    fs.writeFileSync(path.join(directory, 'a'), 'x');
+    fs.writeFileSync(path.join(directory, 'b'), 'x');
+    const repository = new FsFileRepository();
+
+    expect(
+      repository.isSameEntrySync(
+        path.join(directory, 'a'),
+        path.join(directory, 'a'),
+      ),
+    ).toBe(true);
+    expect(
+      repository.isSameEntrySync(
+        path.join(directory, 'a'),
+        path.join(directory, 'b'),
+      ),
+    ).toBe(false);
+    fs.rmSync(directory, { recursive: true });
+  });
+
   test('isSymbolicLinkSync is true only for a symbolic link', () => {
     const directory = createDirectory();
     fs.writeFileSync(path.join(directory, 'file'), 'x');

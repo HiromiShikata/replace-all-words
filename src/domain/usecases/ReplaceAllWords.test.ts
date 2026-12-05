@@ -104,6 +104,21 @@ describe('ReplaceAllWords', () => {
     expect(fileRepository.renameSync).not.toHaveBeenCalled();
   });
 
+  test('run renames when the existing destination is the same entry as the source', async () => {
+    const { useCase, fileRepository } = createUseCaseAndMockRepositories();
+    fileRepository.readdirSync.mockReturnValue(['user.txt']);
+    fileRepository.lstatSync.mockReturnValue({ isDirectory: () => false });
+    fileRepository.entryExistsSync.mockReturnValue(true);
+    fileRepository.isSameEntrySync.mockReturnValue(true);
+    fileRepository.statSync.mockReturnValue({ isFile: () => false });
+
+    await useCase.run('dir', 'user', 'User');
+
+    expect(fileRepository.renameSync.mock.calls).toEqual([
+      ['dir/user.txt', 'dir/User.txt'],
+    ]);
+  });
+
   test('run neither reads nor writes symbolic links or non UTF-8 files', async () => {
     const { useCase, fileRepository } = createUseCaseAndMockRepositories();
     fileRepository.readdirSync.mockReturnValue(['link.txt', 'data.bin']);
@@ -196,6 +211,7 @@ describe('ReplaceAllWords', () => {
       entryExistsSync: jest.fn(),
       isUtf8TextFileSync: jest.fn(),
       isSymbolicLinkSync: jest.fn(),
+      isSameEntrySync: jest.fn(),
       lstatSync: jest.fn(),
       statSync: jest.fn(),
       readFileSync: jest.fn(),

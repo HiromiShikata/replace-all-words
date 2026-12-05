@@ -18,6 +18,11 @@ export class FsFileRepository implements FileRepository {
       throw error;
     }
   };
+  isSameEntrySync = (pathA: string, pathB: string): boolean => {
+    const statA = fs.lstatSync(pathA);
+    const statB = fs.lstatSync(pathB);
+    return statA.dev === statB.dev && statA.ino === statB.ino;
+  };
   isSymbolicLinkSync = (path: string): boolean =>
     fs.lstatSync(path).isSymbolicLink();
   isUtf8TextFileSync = (path: string): boolean => {

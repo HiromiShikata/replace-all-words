@@ -52,6 +52,11 @@ class FsFileRepository {
                 throw error;
             }
         };
+        this.isSameEntrySync = (pathA, pathB) => {
+            const statA = fs.lstatSync(pathA);
+            const statB = fs.lstatSync(pathB);
+            return statA.dev === statB.dev && statA.ino === statB.ino;
+        };
         this.isSymbolicLinkSync = (path) => fs.lstatSync(path).isSymbolicLink();
         this.isUtf8TextFileSync = (path) => {
             const bytes = fs.readFileSync(path);
