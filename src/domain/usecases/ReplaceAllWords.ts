@@ -70,7 +70,10 @@ export class ReplaceAllWords {
   private renameWithoutOverwrite = (oldPath: string, newPath: string): void => {
     if (
       this.fileRepository.entryExistsSync(newPath) &&
-      !this.fileRepository.isSameEntrySync(oldPath, newPath)
+      !(
+        oldPath.toLowerCase() === newPath.toLowerCase() &&
+        this.fileRepository.isSameEntrySync(oldPath, newPath)
+      )
     ) {
       throw new Error(
         `Cannot rename ${oldPath} to ${newPath}: the destination already exists`,

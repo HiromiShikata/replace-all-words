@@ -59,6 +59,25 @@ describe('ReplaceAllWords on a real directory through FsFileRepository', () => {
     fs.rmSync(root, { recursive: true });
   });
 
+  test('throws and keeps both names when the destination is a hard link to the source', async () => {
+    const { root, target } = createWorkDirectories();
+    fs.writeFileSync(path.join(target, 'oldFile.txt'), 'source');
+    fs.linkSync(
+      path.join(target, 'oldFile.txt'),
+      path.join(target, 'newFile.txt'),
+    );
+
+    await expect(createRealUseCase().run(target, 'old', 'new')).rejects.toThrow(
+      'the destination already exists',
+    );
+
+    expect(fs.readdirSync(target).sort()).toEqual([
+      'newFile.txt',
+      'oldFile.txt',
+    ]);
+    fs.rmSync(root, { recursive: true });
+  });
+
   test('leaves a file that is not valid UTF-8 byte for byte unchanged', async () => {
     const { root, target } = createWorkDirectories();
     const binaryBytes = [
