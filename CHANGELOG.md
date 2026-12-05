@@ -1,3 +1,10 @@
+## [1.2.5](https://github.com/HiromiShikata/replace-all-words/compare/v1.2.4...v1.2.5) (2026-12-05)
+
+
+### Bug Fixes
+
+* **deps:** bump cross-spawn to 7.1.1 for GHSA-w3gc-668g-rf8f ([#556](https://github.com/HiromiShikata/replace-all-words/issues/556)) ([19d8e1e](https://github.com/HiromiShikata/replace-all-words/commit/19d8e1e0ab99be30027d70515ae497256f091448))
+
 ## [1.2.4](https://github.com/HiromiShikata/replace-all-words/compare/v1.2.3...v1.2.4) (2026-12-05)
 
 
