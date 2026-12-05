@@ -1,3 +1,10 @@
+## [1.2.4](https://github.com/HiromiShikata/replace-all-words/compare/v1.2.3...v1.2.4) (2026-12-05)
+
+
+### Bug Fixes
+
+* **deps:** bump cross-spawn to 7.1.0 for GHSA-ghv9-86vm-4v8m and GHSA-m6qr-m48x-3xhh ([#555](https://github.com/HiromiShikata/replace-all-words/issues/555)) ([e6098eb](https://github.com/HiromiShikata/replace-all-words/commit/e6098eb2dc9a80e205dfaa4251a33a5ae0448978))
+
 ## [1.2.3](https://github.com/HiromiShikata/replace-all-words/compare/v1.2.2...v1.2.3) (2026-12-05)
 
 
