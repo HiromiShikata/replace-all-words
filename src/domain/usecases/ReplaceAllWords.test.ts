@@ -22,6 +22,7 @@ describe('ReplaceAllWords', () => {
       isFile: () => true,
     });
     fileRepository.readFileSync.mockReturnValue(oldContent);
+    fileRepository.isUtf8TextFileSync.mockReturnValue(true);
 
     await useCase.run('targetDirectory', 'old', 'new');
 
@@ -70,6 +71,7 @@ describe('ReplaceAllWords', () => {
     fileRepository.lstatSync.mockReturnValue({ isDirectory: () => false });
     fileRepository.statSync.mockReturnValue({ isFile: () => true });
     fileRepository.readFileSync.mockReturnValue(fileContent);
+    fileRepository.isUtf8TextFileSync.mockReturnValue(true);
     stringConvertor.camelCase.mockImplementation((word: string) => word);
 
     await useCase.run(targetDirectoryPath, beforeWord, afterWord);
@@ -89,6 +91,72 @@ describe('ReplaceAllWords', () => {
         'utf-8',
       ],
     ]);
+  });
+
+  test('run throws without renaming when the destination already exists', async () => {
+    const { useCase, fileRepository } = createUseCaseAndMockRepositories();
+    fileRepository.readdirSync.mockReturnValue(['oldFile.txt']);
+    fileRepository.entryExistsSync.mockReturnValue(true);
+
+    await expect(useCase.run('dir', 'old', 'new')).rejects.toThrow(
+      'the destination already exists',
+    );
+    expect(fileRepository.renameSync).not.toHaveBeenCalled();
+  });
+
+  test('run renames when the existing destination is the same entry as the source', async () => {
+    const { useCase, fileRepository } = createUseCaseAndMockRepositories();
+    fileRepository.readdirSync.mockReturnValue(['user.txt']);
+    fileRepository.lstatSync.mockReturnValue({ isDirectory: () => false });
+    fileRepository.entryExistsSync.mockReturnValue(true);
+    fileRepository.isSameEntrySync.mockReturnValue(true);
+    fileRepository.statSync.mockReturnValue({ isFile: () => false });
+
+    await useCase.run('dir', 'user', 'User');
+
+    expect(fileRepository.renameSync.mock.calls).toEqual([
+      ['dir/user.txt', 'dir/User.txt'],
+    ]);
+  });
+
+  test('run throws when the destination is the same entry under a name that differs by more than case', async () => {
+    const { useCase, fileRepository } = createUseCaseAndMockRepositories();
+    fileRepository.readdirSync.mockReturnValue(['oldFile.txt']);
+    fileRepository.entryExistsSync.mockReturnValue(true);
+    fileRepository.isSameEntrySync.mockReturnValue(true);
+
+    await expect(useCase.run('dir', 'old', 'new')).rejects.toThrow(
+      'the destination already exists',
+    );
+    expect(fileRepository.renameSync).not.toHaveBeenCalled();
+  });
+
+  test('run throws when two names differing only by case are both listed as separate entries', async () => {
+    const { useCase, fileRepository } = createUseCaseAndMockRepositories();
+    fileRepository.readdirSync.mockReturnValue(['user.txt', 'User.txt']);
+    fileRepository.entryExistsSync.mockReturnValue(true);
+    fileRepository.isSameEntrySync.mockReturnValue(true);
+
+    await expect(useCase.run('dir', 'user', 'User')).rejects.toThrow(
+      'the destination already exists',
+    );
+    expect(fileRepository.renameSync).not.toHaveBeenCalled();
+  });
+
+  test('run neither reads nor writes symbolic links or non UTF-8 files', async () => {
+    const { useCase, fileRepository } = createUseCaseAndMockRepositories();
+    fileRepository.readdirSync.mockReturnValue(['link.txt', 'data.bin']);
+    fileRepository.lstatSync.mockReturnValue({ isDirectory: () => false });
+    fileRepository.statSync.mockReturnValue({ isFile: () => true });
+    fileRepository.isSymbolicLinkSync.mockImplementation(
+      (filePath) => filePath === 'dir/link.txt',
+    );
+    fileRepository.isUtf8TextFileSync.mockReturnValue(false);
+
+    await useCase.run('dir', 'old', 'new');
+
+    expect(fileRepository.readFileSync).not.toHaveBeenCalled();
+    expect(fileRepository.writeFileSync).not.toHaveBeenCalled();
   });
 
   describe('convert', () => {
@@ -164,6 +232,10 @@ describe('ReplaceAllWords', () => {
     const fileRepository: Mocked<FileRepository> = {
       readdirSync: jest.fn(),
       renameSync: jest.fn(),
+      entryExistsSync: jest.fn(),
+      isUtf8TextFileSync: jest.fn(),
+      isSymbolicLinkSync: jest.fn(),
+      isSameEntrySync: jest.fn(),
       lstatSync: jest.fn(),
       statSync: jest.fn(),
       readFileSync: jest.fn(),

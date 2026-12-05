@@ -22,7 +22,7 @@ export class ReplaceAllWords {
       const newPath = this.replaceWordInPath(oldPath, beforeWord, afterWord);
 
       if (oldPath !== newPath) {
-        this.fileRepository.renameSync(oldPath, newPath);
+        this.renameWithoutOverwrite(oldPath, newPath);
         files[i] = path.basename(newPath);
       }
 
@@ -37,7 +37,7 @@ export class ReplaceAllWords {
       const newPath = this.replaceWordInPath(oldPath, beforeWord, afterWord);
 
       if (oldPath !== newPath) {
-        this.fileRepository.renameSync(oldPath, newPath);
+        this.renameWithoutOverwrite(oldPath, newPath);
         file = path.basename(newPath);
       }
     }
@@ -46,7 +46,13 @@ export class ReplaceAllWords {
     for (const file of files) {
       const filePath = path.join(targetDirectoryPath, file);
 
-      if (this.fileRepository.statSync(filePath).isFile()) {
+      if (this.fileRepository.isSymbolicLinkSync(filePath)) {
+        continue;
+      }
+      if (
+        this.fileRepository.statSync(filePath).isFile() &&
+        this.fileRepository.isUtf8TextFileSync(filePath)
+      ) {
         const content = this.fileRepository.readFileSync(filePath, 'utf-8');
         const newContent = this.replaceWordInContent(
           content,
@@ -59,6 +65,24 @@ export class ReplaceAllWords {
         }
       }
     }
+  };
+
+  private renameWithoutOverwrite = (oldPath: string, newPath: string): void => {
+    if (
+      this.fileRepository.entryExistsSync(newPath) &&
+      !(
+        oldPath.toLowerCase() === newPath.toLowerCase() &&
+        this.fileRepository.isSameEntrySync(oldPath, newPath) &&
+        !this.fileRepository
+          .readdirSync(path.dirname(newPath))
+          .includes(path.basename(newPath))
+      )
+    ) {
+      throw new Error(
+        `Cannot rename ${oldPath} to ${newPath}: the destination already exists`,
+      );
+    }
+    this.fileRepository.renameSync(oldPath, newPath);
   };
 
   replaceWordInPath = (
