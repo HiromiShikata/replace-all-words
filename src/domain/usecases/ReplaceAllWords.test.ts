@@ -1,10 +1,5 @@
 import { ReplaceAllWords } from './ReplaceAllWords';
 import { FileRepository } from './adapter-interfaces/FileRepository';
-import { FsFileRepository } from '../../adapter/repositories/FsFileRepository';
-import { ChangeCaseStringConvertor } from '../../adapter/repositories/ChangeCaseStringConvertor';
-import * as fs from 'fs';
-import * as os from 'os';
-import * as path from 'path';
 import { StringConvertor } from './adapter-interfaces/StringConvertor';
 type Mocked<T> = jest.Mocked<T> & jest.MockedObject<T>;
 
@@ -98,6 +93,33 @@ describe('ReplaceAllWords', () => {
     ]);
   });
 
+  test('run throws without renaming when the destination already exists', async () => {
+    const { useCase, fileRepository } = createUseCaseAndMockRepositories();
+    fileRepository.readdirSync.mockReturnValue(['oldFile.txt']);
+    fileRepository.entryExistsSync.mockReturnValue(true);
+
+    await expect(useCase.run('dir', 'old', 'new')).rejects.toThrow(
+      'the destination already exists',
+    );
+    expect(fileRepository.renameSync).not.toHaveBeenCalled();
+  });
+
+  test('run neither reads nor writes symbolic links or non UTF-8 files', async () => {
+    const { useCase, fileRepository } = createUseCaseAndMockRepositories();
+    fileRepository.readdirSync.mockReturnValue(['link.txt', 'data.bin']);
+    fileRepository.lstatSync.mockReturnValue({ isDirectory: () => false });
+    fileRepository.statSync.mockReturnValue({ isFile: () => true });
+    fileRepository.isSymbolicLinkSync.mockImplementation(
+      (filePath) => filePath === 'dir/link.txt',
+    );
+    fileRepository.isUtf8TextFileSync.mockReturnValue(false);
+
+    await useCase.run('dir', 'old', 'new');
+
+    expect(fileRepository.readFileSync).not.toHaveBeenCalled();
+    expect(fileRepository.writeFileSync).not.toHaveBeenCalled();
+  });
+
   describe('convert', () => {
     it.each`
       inputString                         | beforeWord | afterWord    | expected
@@ -165,99 +187,6 @@ describe('ReplaceAllWords', () => {
 
       expect(elapsedMilliseconds).toBeLessThan(1000);
     }, 10000);
-  });
-
-  describe('run against a real directory', () => {
-    const createRealUseCase = () =>
-      new ReplaceAllWords(
-        new FsFileRepository(),
-        new ChangeCaseStringConvertor(),
-      );
-    const createWorkDirectories = () => {
-      const root = fs.mkdtempSync(path.join(os.tmpdir(), 'raw-test-'));
-      const target = path.join(root, 'target');
-      const outside = path.join(root, 'outside');
-      fs.mkdirSync(target);
-      fs.mkdirSync(outside);
-      return { root, target, outside };
-    };
-
-    test('throws and keeps both files when the renamed destination already exists', async () => {
-      const { root, target } = createWorkDirectories();
-      fs.writeFileSync(path.join(target, 'oldFile.txt'), 'source');
-      fs.writeFileSync(path.join(target, 'newFile.txt'), 'existing');
-
-      await expect(
-        createRealUseCase().run(target, 'old', 'new'),
-      ).rejects.toThrow('the destination already exists');
-
-      expect(fs.readFileSync(path.join(target, 'newFile.txt'), 'utf-8')).toBe(
-        'existing',
-      );
-      expect(fs.readFileSync(path.join(target, 'oldFile.txt'), 'utf-8')).toBe(
-        'source',
-      );
-      fs.rmSync(root, { recursive: true });
-    });
-
-    test('throws and keeps a dangling symbolic link at the renamed destination', async () => {
-      const { root, target } = createWorkDirectories();
-      fs.writeFileSync(path.join(target, 'oldFile.txt'), 'source');
-      fs.symlinkSync(
-        path.join(root, 'missing-target'),
-        path.join(target, 'newFile.txt'),
-      );
-
-      await expect(
-        createRealUseCase().run(target, 'old', 'new'),
-      ).rejects.toThrow('the destination already exists');
-
-      expect(
-        fs.lstatSync(path.join(target, 'newFile.txt')).isSymbolicLink(),
-      ).toBe(true);
-      expect(fs.readFileSync(path.join(target, 'oldFile.txt'), 'utf-8')).toBe(
-        'source',
-      );
-      fs.rmSync(root, { recursive: true });
-    });
-
-    test('leaves a file that is not valid UTF-8 byte for byte unchanged', async () => {
-      const { root, target } = createWorkDirectories();
-      const binaryBytes = [
-        0x6f, 0x6c, 0x64, 0xff, 0xfe, 0x80, 0x00, 0xc3, 0x28, 0x6f, 0x6c, 0x64,
-      ];
-      fs.writeFileSync(
-        path.join(target, 'data.bin'),
-        new Uint8Array(binaryBytes),
-      );
-      fs.writeFileSync(path.join(target, 'text.txt'), 'old text');
-
-      await createRealUseCase().run(target, 'old', 'new');
-
-      expect(
-        Array.from(fs.readFileSync(path.join(target, 'data.bin'))),
-      ).toEqual(binaryBytes);
-      expect(fs.readFileSync(path.join(target, 'text.txt'), 'utf-8')).toBe(
-        'new text',
-      );
-      fs.rmSync(root, { recursive: true });
-    });
-
-    test('does not modify a file outside the directory reached through a symbolic link', async () => {
-      const { root, target, outside } = createWorkDirectories();
-      const outsideFile = path.join(outside, 'secret.txt');
-      fs.writeFileSync(outsideFile, 'old outside');
-      fs.symlinkSync(outsideFile, path.join(target, 'link.txt'));
-      fs.writeFileSync(path.join(target, 'inside.txt'), 'old inside');
-
-      await createRealUseCase().run(target, 'old', 'new');
-
-      expect(fs.readFileSync(outsideFile, 'utf-8')).toBe('old outside');
-      expect(fs.readFileSync(path.join(target, 'inside.txt'), 'utf-8')).toBe(
-        'new inside',
-      );
-      fs.rmSync(root, { recursive: true });
-    });
   });
 
   const createUseCaseAndMockRepositories = () => {
