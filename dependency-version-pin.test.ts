@@ -83,6 +83,7 @@ const dependencyVersionPins: DependencyVersionPin[] = [
     packageName: 'conventional-changelog-conventionalcommits',
     minimumVersion: '10.4.1',
   },
+  { packageName: 'cross-spawn', minimumVersion: '7.1.0' },
   { packageName: 'dotenv', minimumVersion: '18.0.7' },
   { packageName: 'eslint', minimumVersion: '10.12.0' },
   { packageName: 'prettier', minimumVersion: '3.9.10' },
