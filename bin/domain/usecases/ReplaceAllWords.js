@@ -80,7 +80,7 @@ class ReplaceAllWords {
             }
         };
         this.renameWithoutOverwrite = (oldPath, newPath) => {
-            if (this.fileRepository.existsSync(newPath)) {
+            if (this.fileRepository.entryExistsSync(newPath)) {
                 throw new Error(`Cannot rename ${oldPath} to ${newPath}: the destination already exists`);
             }
             this.fileRepository.renameSync(oldPath, newPath);

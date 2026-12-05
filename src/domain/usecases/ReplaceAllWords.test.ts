@@ -204,6 +204,27 @@ describe('ReplaceAllWords', () => {
       fs.rmSync(root, { recursive: true });
     });
 
+    test('throws and keeps a dangling symbolic link at the renamed destination', async () => {
+      const { root, target } = createWorkDirectories();
+      fs.writeFileSync(path.join(target, 'oldFile.txt'), 'source');
+      fs.symlinkSync(
+        path.join(root, 'missing-target'),
+        path.join(target, 'newFile.txt'),
+      );
+
+      await expect(
+        createRealUseCase().run(target, 'old', 'new'),
+      ).rejects.toThrow('the destination already exists');
+
+      expect(
+        fs.lstatSync(path.join(target, 'newFile.txt')).isSymbolicLink(),
+      ).toBe(true);
+      expect(fs.readFileSync(path.join(target, 'oldFile.txt'), 'utf-8')).toBe(
+        'source',
+      );
+      fs.rmSync(root, { recursive: true });
+    });
+
     test('leaves a file that is not valid UTF-8 byte for byte unchanged', async () => {
       const { root, target } = createWorkDirectories();
       const binaryBytes = [
@@ -247,7 +268,7 @@ describe('ReplaceAllWords', () => {
     const fileRepository: Mocked<FileRepository> = {
       readdirSync: jest.fn(),
       renameSync: jest.fn(),
-      existsSync: jest.fn(),
+      entryExistsSync: jest.fn(),
       isUtf8TextFileSync: jest.fn(),
       lstatSync: jest.fn(),
       statSync: jest.fn(),

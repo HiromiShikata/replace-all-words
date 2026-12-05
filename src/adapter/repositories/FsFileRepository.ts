@@ -2,7 +2,17 @@ import { FileRepository } from '../../domain/usecases/adapter-interfaces/FileRep
 import * as fs from 'fs';
 
 export class FsFileRepository implements FileRepository {
-  existsSync = (path: string): boolean => fs.existsSync(path);
+  entryExistsSync = (path: string): boolean => {
+    try {
+      fs.lstatSync(path);
+      return true;
+    } catch (error) {
+      if ((error as NodeJS.ErrnoException).code === 'ENOENT') {
+        return false;
+      }
+      throw error;
+    }
+  };
   isUtf8TextFileSync = (path: string): boolean => {
     const bytes = fs.readFileSync(path);
     if (bytes.includes(0)) {
