@@ -1,3 +1,10 @@
+## [1.2.3](https://github.com/HiromiShikata/replace-all-words/compare/v1.2.2...v1.2.3) (2026-12-05)
+
+
+### Bug Fixes
+
+* **safety:** refuse overwriting renames, skip binary files and symlinks ([#550](https://github.com/HiromiShikata/replace-all-words/issues/550)) ([9a7834e](https://github.com/HiromiShikata/replace-all-words/commit/9a7834e231b549d72de2c88ecf5ccd2e51bf69de))
+
 ## [1.2.2](https://github.com/HiromiShikata/replace-all-words/compare/v1.2.1...v1.2.2) (2026-11-29)
 
 
