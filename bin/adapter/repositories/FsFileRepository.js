@@ -37,6 +37,20 @@ exports.FsFileRepository = void 0;
 const fs = __importStar(require("fs"));
 class FsFileRepository {
     constructor() {
+        this.existsSync = (path) => fs.existsSync(path);
+        this.isUtf8TextFileSync = (path) => {
+            const bytes = fs.readFileSync(path);
+            if (bytes.includes(0)) {
+                return false;
+            }
+            try {
+                new TextDecoder('utf-8', { fatal: true }).decode(bytes);
+                return true;
+            }
+            catch {
+                return false;
+            }
+        };
         this.lstatSync = (path) => fs.lstatSync(path);
         this.statSync = (path) => fs.statSync(path);
         this.readFileSync = (path) => fs.readFileSync(path, 'utf-8');

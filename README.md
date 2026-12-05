@@ -24,6 +24,8 @@ Options:
 
 replace-all-words finds and replaces all occurrences of a word (`beforeWord`) with another word (`afterWord`) in the files within the specified target directory. The unique thing is that it preserves the original casing format of the words. So, if your `beforeWord` is in camelCase, the replaced `afterWord` will also be in camelCase. Similarly, if the `beforeWord` is in snake_case, the replaced `afterWord` will be in snake_case. 🐍
 
+Safety behavior: a file or directory rename whose destination already exists stops the run with an error instead of overwriting it; files that are not valid UTF-8 text (binary files) are left unchanged; symbolic links are not followed, so files outside the target directory are never modified.
+
 This comes in super handy while:
 
 1. **Refactoring your code:** When you need to change a variable or function name across multiple files, use replace-all-words to do it in a snap!

@@ -47,7 +47,7 @@ class ReplaceAllWords {
                 const oldPath = path.join(targetDirectoryPath, file);
                 const newPath = this.replaceWordInPath(oldPath, beforeWord, afterWord);
                 if (oldPath !== newPath) {
-                    this.fileRepository.renameSync(oldPath, newPath);
+                    this.renameWithoutOverwrite(oldPath, newPath);
                     files[i] = path.basename(newPath);
                 }
                 if (this.fileRepository.lstatSync(newPath).isDirectory()) {
@@ -59,14 +59,18 @@ class ReplaceAllWords {
                 const oldPath = path.join(targetDirectoryPath, file);
                 const newPath = this.replaceWordInPath(oldPath, beforeWord, afterWord);
                 if (oldPath !== newPath) {
-                    this.fileRepository.renameSync(oldPath, newPath);
+                    this.renameWithoutOverwrite(oldPath, newPath);
                     file = path.basename(newPath);
                 }
             }
             // Lastly, change all file contents.
             for (const file of files) {
                 const filePath = path.join(targetDirectoryPath, file);
-                if (this.fileRepository.statSync(filePath).isFile()) {
+                if (this.fileRepository.lstatSync(filePath).isSymbolicLink()) {
+                    continue;
+                }
+                if (this.fileRepository.statSync(filePath).isFile() &&
+                    this.fileRepository.isUtf8TextFileSync(filePath)) {
                     const content = this.fileRepository.readFileSync(filePath, 'utf-8');
                     const newContent = this.replaceWordInContent(content, beforeWord, afterWord);
                     if (content !== newContent) {
@@ -74,6 +78,12 @@ class ReplaceAllWords {
                     }
                 }
             }
+        };
+        this.renameWithoutOverwrite = (oldPath, newPath) => {
+            if (this.fileRepository.existsSync(newPath)) {
+                throw new Error(`Cannot rename ${oldPath} to ${newPath}: the destination already exists`);
+            }
+            this.fileRepository.renameSync(oldPath, newPath);
         };
         this.replaceWordInPath = (path, beforeWord, afterWord) => {
             const parts = path.split('/');

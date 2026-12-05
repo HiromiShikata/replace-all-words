@@ -1,5 +1,10 @@
 import { ReplaceAllWords } from './ReplaceAllWords';
 import { FileRepository } from './adapter-interfaces/FileRepository';
+import { FsFileRepository } from '../../adapter/repositories/FsFileRepository';
+import { ChangeCaseStringConvertor } from '../../adapter/repositories/ChangeCaseStringConvertor';
+import * as fs from 'fs';
+import * as os from 'os';
+import * as path from 'path';
 import { StringConvertor } from './adapter-interfaces/StringConvertor';
 type Mocked<T> = jest.Mocked<T> & jest.MockedObject<T>;
 
@@ -17,16 +22,18 @@ describe('ReplaceAllWords', () => {
     fileRepository.readdirSync.mockReturnValue(files);
     fileRepository.lstatSync.mockImplementation((dirPath) => ({
       isDirectory: () => dirPath === 'oldDir',
+      isSymbolicLink: () => false,
     }));
     fileRepository.statSync.mockReturnValue({
       isFile: () => true,
     });
     fileRepository.readFileSync.mockReturnValue(oldContent);
+    fileRepository.isUtf8TextFileSync.mockReturnValue(true);
 
     await useCase.run('targetDirectory', 'old', 'new');
 
     expect(fileRepository.readdirSync).toHaveBeenCalledWith('targetDirectory');
-    expect(fileRepository.lstatSync).toHaveBeenCalledTimes(files.length);
+    expect(fileRepository.lstatSync).toHaveBeenCalledTimes(files.length * 2);
     expect(fileRepository.readFileSync.mock.calls).toEqual([
       ['targetDirectory/newFile1.txt', 'utf-8'],
       ['targetDirectory/newFile2.txt', 'utf-8'],
@@ -67,9 +74,13 @@ describe('ReplaceAllWords', () => {
       createUseCaseAndMockRepositories();
 
     fileRepository.readdirSync.mockReturnValue(fileNames);
-    fileRepository.lstatSync.mockReturnValue({ isDirectory: () => false });
+    fileRepository.lstatSync.mockReturnValue({
+      isDirectory: () => false,
+      isSymbolicLink: () => false,
+    });
     fileRepository.statSync.mockReturnValue({ isFile: () => true });
     fileRepository.readFileSync.mockReturnValue(fileContent);
+    fileRepository.isUtf8TextFileSync.mockReturnValue(true);
     stringConvertor.camelCase.mockImplementation((word: string) => word);
 
     await useCase.run(targetDirectoryPath, beforeWord, afterWord);
@@ -160,10 +171,84 @@ describe('ReplaceAllWords', () => {
     }, 10000);
   });
 
+  describe('run against a real directory', () => {
+    const createRealUseCase = () =>
+      new ReplaceAllWords(
+        new FsFileRepository(),
+        new ChangeCaseStringConvertor(),
+      );
+    const createWorkDirectories = () => {
+      const root = fs.mkdtempSync(path.join(os.tmpdir(), 'raw-test-'));
+      const target = path.join(root, 'target');
+      const outside = path.join(root, 'outside');
+      fs.mkdirSync(target);
+      fs.mkdirSync(outside);
+      return { root, target, outside };
+    };
+
+    test('throws and keeps both files when the renamed destination already exists', async () => {
+      const { root, target } = createWorkDirectories();
+      fs.writeFileSync(path.join(target, 'oldFile.txt'), 'source');
+      fs.writeFileSync(path.join(target, 'newFile.txt'), 'existing');
+
+      await expect(
+        createRealUseCase().run(target, 'old', 'new'),
+      ).rejects.toThrow('the destination already exists');
+
+      expect(fs.readFileSync(path.join(target, 'newFile.txt'), 'utf-8')).toBe(
+        'existing',
+      );
+      expect(fs.readFileSync(path.join(target, 'oldFile.txt'), 'utf-8')).toBe(
+        'source',
+      );
+      fs.rmSync(root, { recursive: true });
+    });
+
+    test('leaves a file that is not valid UTF-8 byte for byte unchanged', async () => {
+      const { root, target } = createWorkDirectories();
+      const binaryBytes = [
+        0x6f, 0x6c, 0x64, 0xff, 0xfe, 0x80, 0x00, 0xc3, 0x28, 0x6f, 0x6c, 0x64,
+      ];
+      fs.writeFileSync(
+        path.join(target, 'data.bin'),
+        new Uint8Array(binaryBytes),
+      );
+      fs.writeFileSync(path.join(target, 'text.txt'), 'old text');
+
+      await createRealUseCase().run(target, 'old', 'new');
+
+      expect(
+        Array.from(fs.readFileSync(path.join(target, 'data.bin'))),
+      ).toEqual(binaryBytes);
+      expect(fs.readFileSync(path.join(target, 'text.txt'), 'utf-8')).toBe(
+        'new text',
+      );
+      fs.rmSync(root, { recursive: true });
+    });
+
+    test('does not modify a file outside the directory reached through a symbolic link', async () => {
+      const { root, target, outside } = createWorkDirectories();
+      const outsideFile = path.join(outside, 'secret.txt');
+      fs.writeFileSync(outsideFile, 'old outside');
+      fs.symlinkSync(outsideFile, path.join(target, 'link.txt'));
+      fs.writeFileSync(path.join(target, 'inside.txt'), 'old inside');
+
+      await createRealUseCase().run(target, 'old', 'new');
+
+      expect(fs.readFileSync(outsideFile, 'utf-8')).toBe('old outside');
+      expect(fs.readFileSync(path.join(target, 'inside.txt'), 'utf-8')).toBe(
+        'new inside',
+      );
+      fs.rmSync(root, { recursive: true });
+    });
+  });
+
   const createUseCaseAndMockRepositories = () => {
     const fileRepository: Mocked<FileRepository> = {
       readdirSync: jest.fn(),
       renameSync: jest.fn(),
+      existsSync: jest.fn(),
+      isUtf8TextFileSync: jest.fn(),
       lstatSync: jest.fn(),
       statSync: jest.fn(),
       readFileSync: jest.fn(),
