@@ -46,7 +46,7 @@ export class ReplaceAllWords {
     for (const file of files) {
       const filePath = path.join(targetDirectoryPath, file);
 
-      if (this.fileRepository.lstatSync(filePath).isSymbolicLink()) {
+      if (this.fileRepository.isSymbolicLinkSync(filePath)) {
         continue;
       }
       if (

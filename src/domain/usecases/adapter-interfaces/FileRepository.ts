@@ -2,10 +2,8 @@ export interface FileRepository {
   readdirSync: (path: string) => string[];
   renameSync: (oldPath: string, newPath: string) => void;
   entryExistsSync: (path: string) => boolean;
-  lstatSync: (path: string) => {
-    isDirectory: () => boolean;
-    isSymbolicLink: () => boolean;
-  };
+  lstatSync: (path: string) => { isDirectory: () => boolean };
+  isSymbolicLinkSync: (path: string) => boolean;
   isUtf8TextFileSync: (path: string) => boolean;
   statSync: (path: string) => { isFile: () => boolean };
   readFileSync: (path: string, encoding: string) => string;

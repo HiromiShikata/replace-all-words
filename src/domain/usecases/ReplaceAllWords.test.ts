@@ -22,7 +22,6 @@ describe('ReplaceAllWords', () => {
     fileRepository.readdirSync.mockReturnValue(files);
     fileRepository.lstatSync.mockImplementation((dirPath) => ({
       isDirectory: () => dirPath === 'oldDir',
-      isSymbolicLink: () => false,
     }));
     fileRepository.statSync.mockReturnValue({
       isFile: () => true,
@@ -33,7 +32,7 @@ describe('ReplaceAllWords', () => {
     await useCase.run('targetDirectory', 'old', 'new');
 
     expect(fileRepository.readdirSync).toHaveBeenCalledWith('targetDirectory');
-    expect(fileRepository.lstatSync).toHaveBeenCalledTimes(files.length * 2);
+    expect(fileRepository.lstatSync).toHaveBeenCalledTimes(files.length);
     expect(fileRepository.readFileSync.mock.calls).toEqual([
       ['targetDirectory/newFile1.txt', 'utf-8'],
       ['targetDirectory/newFile2.txt', 'utf-8'],
@@ -74,10 +73,7 @@ describe('ReplaceAllWords', () => {
       createUseCaseAndMockRepositories();
 
     fileRepository.readdirSync.mockReturnValue(fileNames);
-    fileRepository.lstatSync.mockReturnValue({
-      isDirectory: () => false,
-      isSymbolicLink: () => false,
-    });
+    fileRepository.lstatSync.mockReturnValue({ isDirectory: () => false });
     fileRepository.statSync.mockReturnValue({ isFile: () => true });
     fileRepository.readFileSync.mockReturnValue(fileContent);
     fileRepository.isUtf8TextFileSync.mockReturnValue(true);
@@ -270,6 +266,7 @@ describe('ReplaceAllWords', () => {
       renameSync: jest.fn(),
       entryExistsSync: jest.fn(),
       isUtf8TextFileSync: jest.fn(),
+      isSymbolicLinkSync: jest.fn(),
       lstatSync: jest.fn(),
       statSync: jest.fn(),
       readFileSync: jest.fn(),

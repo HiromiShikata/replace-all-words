@@ -43,12 +43,16 @@ class FsFileRepository {
                 return true;
             }
             catch (error) {
-                if (error.code === 'ENOENT') {
+                if (typeof error === 'object' &&
+                    error !== null &&
+                    'code' in error &&
+                    error.code === 'ENOENT') {
                     return false;
                 }
                 throw error;
             }
         };
+        this.isSymbolicLinkSync = (path) => fs.lstatSync(path).isSymbolicLink();
         this.isUtf8TextFileSync = (path) => {
             const bytes = fs.readFileSync(path);
             if (bytes.includes(0)) {

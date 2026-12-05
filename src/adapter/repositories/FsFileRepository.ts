@@ -7,12 +7,19 @@ export class FsFileRepository implements FileRepository {
       fs.lstatSync(path);
       return true;
     } catch (error) {
-      if ((error as NodeJS.ErrnoException).code === 'ENOENT') {
+      if (
+        typeof error === 'object' &&
+        error !== null &&
+        'code' in error &&
+        error.code === 'ENOENT'
+      ) {
         return false;
       }
       throw error;
     }
   };
+  isSymbolicLinkSync = (path: string): boolean =>
+    fs.lstatSync(path).isSymbolicLink();
   isUtf8TextFileSync = (path: string): boolean => {
     const bytes = fs.readFileSync(path);
     if (bytes.includes(0)) {
