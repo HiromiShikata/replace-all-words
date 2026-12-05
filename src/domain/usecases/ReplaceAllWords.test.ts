@@ -131,6 +131,18 @@ describe('ReplaceAllWords', () => {
     expect(fileRepository.renameSync).not.toHaveBeenCalled();
   });
 
+  test('run throws when two names differing only by case are both listed as separate entries', async () => {
+    const { useCase, fileRepository } = createUseCaseAndMockRepositories();
+    fileRepository.readdirSync.mockReturnValue(['user.txt', 'User.txt']);
+    fileRepository.entryExistsSync.mockReturnValue(true);
+    fileRepository.isSameEntrySync.mockReturnValue(true);
+
+    await expect(useCase.run('dir', 'user', 'User')).rejects.toThrow(
+      'the destination already exists',
+    );
+    expect(fileRepository.renameSync).not.toHaveBeenCalled();
+  });
+
   test('run neither reads nor writes symbolic links or non UTF-8 files', async () => {
     const { useCase, fileRepository } = createUseCaseAndMockRepositories();
     fileRepository.readdirSync.mockReturnValue(['link.txt', 'data.bin']);
