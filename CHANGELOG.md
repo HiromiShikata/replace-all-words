@@ -1,3 +1,10 @@
+## [1.2.6](https://github.com/HiromiShikata/replace-all-words/compare/v1.2.5...v1.2.6) (2026-12-07)
+
+
+### Bug Fixes
+
+* **deps:** bump minimatch to 11.0.10 ([#561](https://github.com/HiromiShikata/replace-all-words/issues/561)) ([cd16041](https://github.com/HiromiShikata/replace-all-words/commit/cd160417b15337eb4081144e52efa2a75b11f84e))
+
 ## [1.2.5](https://github.com/HiromiShikata/replace-all-words/compare/v1.2.4...v1.2.5) (2026-12-05)
 
 
