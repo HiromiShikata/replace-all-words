@@ -179,3 +179,13 @@ reports
 *.rej
 *.diff
 tmp
+
+# Private key material and environment files
+*.pem
+*.key
+*.p12
+*.jks
+.env
+.env.*
+!.env.example
+!.env.sample
