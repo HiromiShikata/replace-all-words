@@ -1,3 +1,10 @@
+## [1.2.7](https://github.com/HiromiShikata/replace-all-words/compare/v1.2.6...v1.2.7) (2026-12-18)
+
+
+### Bug Fixes
+
+* **deps:** bump semver to patched versions (GHSA-rfgr-cjwv-66j6) ([#574](https://github.com/HiromiShikata/replace-all-words/issues/574)) ([d65f79b](https://github.com/HiromiShikata/replace-all-words/commit/d65f79b0fca91bdd2044b49b424fb98e6cb02dd3))
+
 ## [1.2.6](https://github.com/HiromiShikata/replace-all-words/compare/v1.2.5...v1.2.6) (2026-12-07)
 
 
