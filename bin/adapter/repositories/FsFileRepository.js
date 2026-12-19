@@ -90,13 +90,16 @@ class FsFileRepository {
         this.readdirSync = (path) => fs.readdirSync(path);
         this.hardLinkCountSync = (path) => fs.lstatSync(path).nlink;
         this.renameSync = (oldPath, newPath) => {
-            const isDirectory = fs.lstatSync(oldPath).isDirectory();
+            const source = fs.lstatSync(oldPath);
             try {
-                if (isDirectory) {
+                if (source.isDirectory()) {
                     fs.mkdirSync(newPath);
                 }
+                else if (source.isSymbolicLink()) {
+                    fs.symlinkSync(fs.readlinkSync(oldPath), newPath);
+                }
                 else {
-                    fs.closeSync(fs.openSync(newPath, 'wx'));
+                    fs.linkSync(oldPath, newPath);
                 }
             }
             catch (error) {
@@ -110,10 +113,15 @@ class FsFileRepository {
                 throw error;
             }
             try {
-                fs.renameSync(oldPath, newPath);
+                if (source.isDirectory()) {
+                    fs.renameSync(oldPath, newPath);
+                }
+                else {
+                    fs.unlinkSync(oldPath);
+                }
             }
             catch (error) {
-                if (isDirectory) {
+                if (source.isDirectory()) {
                     fs.rmdirSync(newPath);
                 }
                 else {

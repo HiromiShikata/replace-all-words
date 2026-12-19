@@ -63,12 +63,14 @@ export class FsFileRepository implements FileRepository {
   readdirSync = (path: string): string[] => fs.readdirSync(path);
   hardLinkCountSync = (path: string): number => fs.lstatSync(path).nlink;
   renameSync = (oldPath: string, newPath: string): void => {
-    const isDirectory = fs.lstatSync(oldPath).isDirectory();
+    const source = fs.lstatSync(oldPath);
     try {
-      if (isDirectory) {
+      if (source.isDirectory()) {
         fs.mkdirSync(newPath);
+      } else if (source.isSymbolicLink()) {
+        fs.symlinkSync(fs.readlinkSync(oldPath), newPath);
       } else {
-        fs.closeSync(fs.openSync(newPath, 'wx'));
+        fs.linkSync(oldPath, newPath);
       }
     } catch (error) {
       if (
@@ -84,9 +86,13 @@ export class FsFileRepository implements FileRepository {
     }
 
     try {
-      fs.renameSync(oldPath, newPath);
+      if (source.isDirectory()) {
+        fs.renameSync(oldPath, newPath);
+      } else {
+        fs.unlinkSync(oldPath);
+      }
     } catch (error) {
-      if (isDirectory) {
+      if (source.isDirectory()) {
         fs.rmdirSync(newPath);
       } else {
         fs.unlinkSync(newPath);
