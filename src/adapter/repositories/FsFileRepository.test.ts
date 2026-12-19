@@ -90,4 +90,108 @@ describe('FsFileRepository', () => {
     );
     fs.rmSync(directory, { recursive: true });
   });
+
+  test.each([
+    [
+      'an ASCII PDF header',
+      new Uint8Array([0x25, 0x50, 0x44, 0x46, 0x2d, 0x31, 0x2e, 0x37]),
+    ],
+    ['a disallowed C0 control byte', new Uint8Array([0x61, 0x01, 0x62])],
+    ['a PNG signature', new Uint8Array([0x89, 0x50, 0x4e, 0x47])],
+    ['a gzip signature', new Uint8Array([0x1f, 0x8b, 0x08])],
+    ['a zip signature', new Uint8Array([0x50, 0x4b, 0x03, 0x04])],
+    ['a JPEG signature', new Uint8Array([0xff, 0xd8, 0xff])],
+    [
+      'a GIF89a signature',
+      new Uint8Array([0x47, 0x49, 0x46, 0x38, 0x39, 0x61]),
+    ],
+    ['an ELF signature', new Uint8Array([0x7f, 0x45, 0x4c, 0x46])],
+    [
+      'an OLE2 signature',
+      new Uint8Array([0xd0, 0xcf, 0x11, 0xe0, 0xa1, 0xb1, 0x1a, 0xe1]),
+    ],
+  ])('isUtf8TextFileSync rejects %s', (description, bytes) => {
+    const directory = createDirectory();
+    const filePath = path.join(directory, 'binary');
+    fs.writeFileSync(filePath, bytes);
+
+    expect(new FsFileRepository().isUtf8TextFileSync(filePath)).toBe(false);
+
+    fs.rmSync(directory, { recursive: true });
+  });
+
+  test.each([
+    ['plain ASCII text', new Uint8Array([0x70, 0x6c, 0x61, 0x69, 0x6e])],
+    [
+      'valid UTF-8 Japanese text',
+      new Uint8Array([0xe6, 0x97, 0xa5, 0xe6, 0x9c, 0xac, 0xe8, 0xaa, 0x9e]),
+    ],
+  ])('isUtf8TextFileSync accepts %s', (description, bytes) => {
+    const directory = createDirectory();
+    const filePath = path.join(directory, 'text');
+    fs.writeFileSync(filePath, bytes);
+
+    expect(new FsFileRepository().isUtf8TextFileSync(filePath)).toBe(true);
+
+    fs.rmSync(directory, { recursive: true });
+  });
+
+  test.each(['file', 'non-empty directory'])(
+    'renameSync refuses to overwrite an existing %s',
+    (destinationType) => {
+      const directory = createDirectory();
+      const sourcePath = path.join(directory, 'source');
+      const destinationPath = path.join(directory, 'destination');
+      fs.writeFileSync(sourcePath, 'source content');
+      if (destinationType === 'file') {
+        fs.writeFileSync(destinationPath, 'destination content');
+      } else {
+        fs.mkdirSync(destinationPath);
+        fs.writeFileSync(path.join(destinationPath, 'child'), 'child content');
+      }
+
+      expect(() =>
+        new FsFileRepository().renameSync(sourcePath, destinationPath),
+      ).toThrow();
+      expect(fs.readFileSync(sourcePath, 'utf-8')).toBe('source content');
+      if (destinationType === 'file') {
+        expect(fs.readFileSync(destinationPath, 'utf-8')).toBe(
+          'destination content',
+        );
+      } else {
+        expect(
+          fs.readFileSync(path.join(destinationPath, 'child'), 'utf-8'),
+        ).toBe('child content');
+      }
+
+      fs.rmSync(directory, { recursive: true });
+    },
+  );
+
+  test('renameSync moves an entry to a free name', () => {
+    const directory = createDirectory();
+    const sourcePath = path.join(directory, 'source');
+    const destinationPath = path.join(directory, 'destination');
+    fs.writeFileSync(sourcePath, 'source content');
+
+    new FsFileRepository().renameSync(sourcePath, destinationPath);
+
+    expect(fs.existsSync(sourcePath)).toBe(false);
+    expect(fs.readFileSync(destinationPath, 'utf-8')).toBe('source content');
+
+    fs.rmSync(directory, { recursive: true });
+  });
+
+  test('hardLinkCountSync reports both names of a hard-linked file', () => {
+    const directory = createDirectory();
+    const filePath = path.join(directory, 'original');
+    const linkPath = path.join(directory, 'link');
+    fs.writeFileSync(filePath, 'content');
+    fs.linkSync(filePath, linkPath);
+
+    expect(new FsFileRepository().hardLinkCountSync(filePath)).toBe(2);
+    expect(new FsFileRepository().hardLinkCountSync(linkPath)).toBe(2);
+
+    fs.rmSync(directory, { recursive: true });
+  });
 });
