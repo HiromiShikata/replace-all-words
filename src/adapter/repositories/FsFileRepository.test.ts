@@ -298,28 +298,26 @@ describe('FsFileRepository', () => {
     }
   });
 
-  test('renameSync removes the claimed destination directory and keeps the source when the move fails', () => {
+  test('renameSync keeps the source directory intact when moving one of its files fails', () => {
     const directory = createDirectory();
     const sourcePath = path.join(directory, 'source-dir');
     const destinationPath = path.join(directory, 'destination-dir');
     fs.mkdirSync(sourcePath);
     fs.writeFileSync(path.join(sourcePath, 'inner.txt'), 'inner');
-    const renameSpy = jest
-      .spyOn(fs, 'renameSync')
-      .mockImplementationOnce(() => {
-        throw Object.assign(new Error('EIO: i/o error'), { code: 'EIO' });
-      });
+    const linkSpy = jest.spyOn(fs, 'linkSync').mockImplementationOnce(() => {
+      throw Object.assign(new Error('EIO: i/o error'), { code: 'EIO' });
+    });
 
     try {
       expect(() =>
         new FsFileRepository().renameSync(sourcePath, destinationPath),
-      ).toThrow();
-      expect(fs.existsSync(destinationPath)).toBe(false);
+      ).toThrow('EIO');
+      expect(fs.existsSync(sourcePath)).toBe(true);
       expect(fs.readFileSync(path.join(sourcePath, 'inner.txt'), 'utf-8')).toBe(
         'inner',
       );
     } finally {
-      renameSpy.mockRestore();
+      linkSpy.mockRestore();
       fs.rmSync(directory, { recursive: true });
     }
   });
