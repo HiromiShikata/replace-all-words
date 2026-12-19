@@ -1,6 +1,10 @@
 import { ReplaceAllWords } from './ReplaceAllWords';
 import { FileRepository } from './adapter-interfaces/FileRepository';
 import { StringConvertor } from './adapter-interfaces/StringConvertor';
+import * as fs from 'fs';
+import * as os from 'os';
+import * as path from 'path';
+import { FsFileRepository } from '../../adapter/repositories/FsFileRepository';
 type Mocked<T> = jest.Mocked<T> & jest.MockedObject<T>;
 
 describe('ReplaceAllWords', () => {
@@ -228,6 +232,82 @@ describe('ReplaceAllWords', () => {
     }, 10000);
   });
 
+  test('run refuses to write changed content with multiple hard links', async () => {
+    const { useCase, fileRepository } = createUseCaseAndMockRepositories();
+    fileRepository.readdirSync.mockReturnValue(['document.txt']);
+    fileRepository.lstatSync.mockReturnValue({ isDirectory: () => false });
+    fileRepository.statSync.mockReturnValue({ isFile: () => true });
+    fileRepository.isUtf8TextFileSync.mockReturnValue(true);
+    fileRepository.readFileSync.mockReturnValue('old content');
+    fileRepository.hardLinkCountSync.mockReturnValue(2);
+
+    await expect(useCase.run('dir', 'old', 'new')).rejects.toThrow('hard link');
+
+    expect(fileRepository.writeFileSync).not.toHaveBeenCalled();
+  });
+
+  test('run does not refuse unchanged content with multiple hard links', async () => {
+    const { useCase, fileRepository } = createUseCaseAndMockRepositories();
+    fileRepository.readdirSync.mockReturnValue(['document.txt']);
+    fileRepository.lstatSync.mockReturnValue({ isDirectory: () => false });
+    fileRepository.statSync.mockReturnValue({ isFile: () => true });
+    fileRepository.isUtf8TextFileSync.mockReturnValue(true);
+    fileRepository.readFileSync.mockReturnValue('unchanged content');
+    fileRepository.hardLinkCountSync.mockReturnValue(2);
+
+    await useCase.run('dir', 'old', 'new');
+
+    expect(fileRepository.writeFileSync).not.toHaveBeenCalled();
+  });
+
+  test('run leaves the other hard link unchanged when refusing a rewrite', async () => {
+    const directory = fs.mkdtempSync(
+      path.join(os.tmpdir(), 'replace-all-words-test-'),
+    );
+    const originalPath = path.join(directory, 'original.txt');
+    const otherLinkPath = path.join(directory, 'other-link.txt');
+    fs.writeFileSync(originalPath, 'old content');
+    fs.linkSync(originalPath, otherLinkPath);
+    const stringConvertor: StringConvertor = {
+      camelCase: (word) => word,
+      snakeCase: (word) => word,
+      pascalCase: (word) => word,
+      kebabCase: (word) => word,
+      paramCase: (word) => word,
+      screamSnakeCase: (word) => word,
+    };
+
+    await expect(
+      new ReplaceAllWords(new FsFileRepository(), stringConvertor).run(
+        directory,
+        'old',
+        'new',
+      ),
+    ).rejects.toThrow('hard link');
+    expect(fs.readFileSync(originalPath, 'utf-8')).toBe('old content');
+    expect(fs.readFileSync(otherLinkPath, 'utf-8')).toBe('old content');
+
+    fs.rmSync(directory, { recursive: true });
+  });
+
+  test('run writes changed content when a file has one hard link', async () => {
+    const { useCase, fileRepository } = createUseCaseAndMockRepositories();
+    fileRepository.readdirSync.mockReturnValue(['document.txt']);
+    fileRepository.lstatSync.mockReturnValue({ isDirectory: () => false });
+    fileRepository.statSync.mockReturnValue({ isFile: () => true });
+    fileRepository.isUtf8TextFileSync.mockReturnValue(true);
+    fileRepository.readFileSync.mockReturnValue('old content');
+    fileRepository.hardLinkCountSync.mockReturnValue(1);
+
+    await useCase.run('dir', 'old', 'new');
+
+    expect(fileRepository.writeFileSync).toHaveBeenCalledWith(
+      'dir/document.txt',
+      'new content',
+      'utf-8',
+    );
+  });
+
   const createUseCaseAndMockRepositories = () => {
     const fileRepository: Mocked<FileRepository> = {
       readdirSync: jest.fn(),
@@ -240,6 +320,7 @@ describe('ReplaceAllWords', () => {
       statSync: jest.fn(),
       readFileSync: jest.fn(),
       writeFileSync: jest.fn(),
+      hardLinkCountSync: jest.fn(),
     };
 
     const stringConvertor: Mocked<StringConvertor> = {

@@ -61,6 +61,11 @@ export class ReplaceAllWords {
         );
 
         if (content !== newContent) {
+          if (this.fileRepository.hardLinkCountSync(filePath) > 1) {
+            throw new Error(
+              `Cannot rewrite ${filePath}: it has more than one hard link`,
+            );
+          }
           this.fileRepository.writeFileSync(filePath, newContent, 'utf-8');
         }
       }

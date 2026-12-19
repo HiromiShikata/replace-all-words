@@ -9,4 +9,5 @@ export interface FileRepository {
   statSync: (path: string) => { isFile: () => boolean };
   readFileSync: (path: string, encoding: string) => string;
   writeFileSync: (path: string, content: string, encoding: string) => void;
+  hardLinkCountSync: (path: string) => number;
 }
