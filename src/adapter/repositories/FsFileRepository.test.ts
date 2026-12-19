@@ -447,7 +447,7 @@ describe('FsFileRepository', () => {
     }
   });
 
-  test('renameSync removes a partial destination when a copy fails part-way', () => {
+  test('renameSync keeps a partial destination and the source when a copy fails part-way', () => {
     const directory = createDirectory();
     const sourcePath = path.join(directory, 'source.txt');
     const destinationPath = path.join(directory, 'destination.txt');
@@ -469,7 +469,7 @@ describe('FsFileRepository', () => {
       expect(() =>
         new FsFileRepository().renameSync(sourcePath, destinationPath),
       ).toThrow('EIO');
-      expect(fs.existsSync(destinationPath)).toBe(false);
+      expect(fs.existsSync(destinationPath)).toBe(true);
       expect(fs.readFileSync(sourcePath, 'utf-8')).toBe('source content');
     } finally {
       linkSpy.mockRestore();
@@ -505,6 +505,35 @@ describe('FsFileRepository', () => {
       );
     } finally {
       fs.chmodSync(lockedPath, 0o755);
+      fs.rmSync(directory, { recursive: true });
+    }
+  });
+
+  test('renameSync moves nothing when the parent of the source directory is not writable', () => {
+    if (process.getuid && process.getuid() === 0) {
+      return;
+    }
+
+    const directory = createDirectory();
+    const parentPath = path.join(directory, 'parent');
+    const sourcePath = path.join(parentPath, 'source-dir');
+    const destinationPath = path.join(parentPath, 'destination-dir');
+    fs.mkdirSync(sourcePath, { recursive: true });
+    fs.writeFileSync(path.join(sourcePath, 'a.txt'), 'a');
+    fs.mkdirSync(destinationPath);
+    fs.rmdirSync(destinationPath);
+    fs.chmodSync(parentPath, 0o555);
+
+    try {
+      expect(() =>
+        new FsFileRepository().renameSync(sourcePath, destinationPath),
+      ).toThrow();
+      expect(fs.existsSync(destinationPath)).toBe(false);
+      expect(fs.readFileSync(path.join(sourcePath, 'a.txt'), 'utf-8')).toBe(
+        'a',
+      );
+    } finally {
+      fs.chmodSync(parentPath, 0o755);
       fs.rmSync(directory, { recursive: true });
     }
   });
