@@ -62,13 +62,59 @@ export class FsFileRepository implements FileRepository {
 
   readdirSync = (path: string): string[] => fs.readdirSync(path);
   hardLinkCountSync = (path: string): number => fs.lstatSync(path).nlink;
+  private isLinkFallbackError = (error: unknown): boolean =>
+    error instanceof Error &&
+    'code' in error &&
+    (error.code === 'EPERM' ||
+      error.code === 'ENOTSUP' ||
+      error.code === 'EOPNOTSUPP');
+  private renameWithPlaceholderSync = (
+    oldPath: string,
+    newPath: string,
+    kind: 'directory' | 'file',
+  ): void => {
+    if (kind === 'directory') {
+      fs.mkdirSync(newPath);
+    } else {
+      fs.closeSync(fs.openSync(newPath, 'wx'));
+    }
+    const claimed = fs.lstatSync(newPath);
+    try {
+      const current = fs.lstatSync(newPath);
+      if (
+        current.dev !== claimed.dev ||
+        current.ino !== claimed.ino ||
+        (kind === 'file' && current.size !== 0)
+      ) {
+        throw new Error(
+          `Cannot rename ${oldPath} to ${newPath}: the destination was changed during the rename`,
+        );
+      }
+      fs.renameSync(oldPath, newPath);
+    } catch (error) {
+      try {
+        const current = fs.lstatSync(newPath);
+        if (current.dev === claimed.dev && current.ino === claimed.ino) {
+          if (kind === 'directory') {
+            fs.rmdirSync(newPath);
+          } else {
+            fs.unlinkSync(newPath);
+          }
+        }
+      } catch {
+        throw error;
+      }
+      throw error;
+    }
+  };
   renameSync = (oldPath: string, newPath: string): void => {
     const source = fs.lstatSync(oldPath);
     try {
-      if (source.isDirectory()) {
-        fs.mkdirSync(newPath);
-      } else if (source.isSymbolicLink()) {
+      if (source.isSymbolicLink()) {
         fs.symlinkSync(fs.readlinkSync(oldPath), newPath);
+      } else if (source.isDirectory()) {
+        this.renameWithPlaceholderSync(oldPath, newPath, 'directory');
+        return;
       } else {
         fs.linkSync(oldPath, newPath);
       }
@@ -82,21 +128,21 @@ export class FsFileRepository implements FileRepository {
         fs.renameSync(oldPath, newPath);
         return;
       }
+      if (
+        !source.isSymbolicLink() &&
+        !source.isDirectory() &&
+        this.isLinkFallbackError(error)
+      ) {
+        this.renameWithPlaceholderSync(oldPath, newPath, 'file');
+        return;
+      }
       throw error;
     }
 
     try {
-      if (source.isDirectory()) {
-        fs.renameSync(oldPath, newPath);
-      } else {
-        fs.unlinkSync(oldPath);
-      }
+      fs.unlinkSync(oldPath);
     } catch (error) {
-      if (source.isDirectory()) {
-        fs.rmdirSync(newPath);
-      } else {
-        fs.unlinkSync(newPath);
-      }
+      fs.unlinkSync(newPath);
       throw error;
     }
   };
