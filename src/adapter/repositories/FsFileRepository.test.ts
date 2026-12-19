@@ -205,6 +205,99 @@ describe('FsFileRepository', () => {
     }
   });
 
+  test('renameSync does not overwrite a destination that another writer creates while a file is linked', () => {
+    const directory = createDirectory();
+    const sourcePath = path.join(directory, 'source.txt');
+    const destinationPath = path.join(directory, 'destination.txt');
+    fs.writeFileSync(sourcePath, 'source content');
+    const realWriteFileSync = fs.writeFileSync;
+    const realCopyFileSync = fs.copyFileSync;
+    const linkSpy = jest
+      .spyOn(fs, 'linkSync')
+      .mockImplementationOnce((...args) => {
+        realWriteFileSync(destinationPath, 'other writer content');
+        throw Object.assign(new Error('EPERM: operation not permitted'), {
+          code: 'EPERM',
+        });
+      });
+    const copySpy = jest
+      .spyOn(fs, 'copyFileSync')
+      .mockImplementationOnce((...args) => {
+        realWriteFileSync(destinationPath, 'other writer content');
+        return realCopyFileSync(...args);
+      });
+
+    try {
+      expect(() =>
+        new FsFileRepository().renameSync(sourcePath, destinationPath),
+      ).toThrow();
+      expect(fs.readFileSync(destinationPath, 'utf-8')).toBe(
+        'other writer content',
+      );
+      expect(fs.readFileSync(sourcePath, 'utf-8')).toBe('source content');
+    } finally {
+      linkSpy.mockRestore();
+      copySpy.mockRestore();
+      fs.rmSync(directory, { recursive: true });
+    }
+  });
+
+  test('renameSync keeps a foreign destination when the source cannot be unlinked', () => {
+    const directory = createDirectory();
+    const sourcePath = path.join(directory, 'source.txt');
+    const destinationPath = path.join(directory, 'destination.txt');
+    fs.writeFileSync(sourcePath, 'source content');
+    const realUnlinkSync = fs.unlinkSync;
+    const realWriteFileSync = fs.writeFileSync;
+    let sourceUnlinkCalls = 0;
+    const unlinkSpy = jest
+      .spyOn(fs, 'unlinkSync')
+      .mockImplementation((entryPath) => {
+        if (entryPath === sourcePath && sourceUnlinkCalls++ === 0) {
+          realUnlinkSync(destinationPath);
+          realWriteFileSync(destinationPath, 'foreign content');
+          throw Object.assign(new Error('EIO: i/o error'), { code: 'EIO' });
+        }
+        return realUnlinkSync(entryPath);
+      });
+
+    try {
+      expect(() =>
+        new FsFileRepository().renameSync(sourcePath, destinationPath),
+      ).toThrow('EIO');
+      expect(fs.readFileSync(destinationPath, 'utf-8')).toBe('foreign content');
+      expect(fs.readFileSync(sourcePath, 'utf-8')).toBe('source content');
+    } finally {
+      unlinkSpy.mockRestore();
+      fs.rmSync(directory, { recursive: true });
+    }
+  });
+
+  test('renameSync keeps the source file when hard links are refused and the copy is not exclusive', () => {
+    const directory = createDirectory();
+    const sourcePath = path.join(directory, 'source.txt');
+    const destinationPath = path.join(directory, 'destination.txt');
+    fs.writeFileSync(sourcePath, 'source content');
+    fs.chmodSync(sourcePath, 0o640);
+    const linkSpy = jest.spyOn(fs, 'linkSync').mockImplementationOnce(() => {
+      throw Object.assign(new Error('EPERM: operation not permitted'), {
+        code: 'EPERM',
+      });
+    });
+
+    try {
+      expect(() =>
+        new FsFileRepository().renameSync(sourcePath, destinationPath),
+      ).not.toThrow();
+      expect(fs.readFileSync(destinationPath, 'utf-8')).toBe('source content');
+      expect(fs.statSync(destinationPath).mode & 0o777).toBe(0o640);
+      expect(fs.existsSync(sourcePath)).toBe(false);
+    } finally {
+      linkSpy.mockRestore();
+      fs.rmSync(directory, { recursive: true });
+    }
+  });
+
   test('renameSync removes the claimed destination directory and keeps the source when the move fails', () => {
     const directory = createDirectory();
     const sourcePath = path.join(directory, 'source-dir');
@@ -247,6 +340,58 @@ describe('FsFileRepository', () => {
     expect(fs.existsSync(sourcePath)).toBe(false);
 
     fs.rmSync(directory, { recursive: true });
+  });
+
+  test('renameSync moves a directory with nested files and symbolic links to a free name', () => {
+    const directory = createDirectory();
+    const sourcePath = path.join(directory, 'source-dir');
+    const destinationPath = path.join(directory, 'destination-dir');
+    fs.mkdirSync(path.join(sourcePath, 'sub'), { recursive: true });
+    fs.writeFileSync(path.join(sourcePath, 'sub', 'inner.txt'), 'inner');
+    fs.symlinkSync('sub/inner.txt', path.join(sourcePath, 'link.txt'));
+
+    expect(() =>
+      new FsFileRepository().renameSync(sourcePath, destinationPath),
+    ).not.toThrow();
+    expect(
+      fs.readFileSync(path.join(destinationPath, 'sub', 'inner.txt'), 'utf-8'),
+    ).toBe('inner');
+    expect(fs.readlinkSync(path.join(destinationPath, 'link.txt'))).toBe(
+      'sub/inner.txt',
+    );
+    expect(fs.existsSync(sourcePath)).toBe(false);
+
+    fs.rmSync(directory, { recursive: true });
+  });
+
+  test('renameSync refuses a directory destination that another writer creates and keeps both', () => {
+    const directory = createDirectory();
+    const sourcePath = path.join(directory, 'source-dir');
+    const destinationPath = path.join(directory, 'destination-dir');
+    fs.mkdirSync(sourcePath);
+    fs.writeFileSync(path.join(sourcePath, 'inner.txt'), 'inner');
+    const realMkdirSync = fs.mkdirSync;
+    const realWriteFileSync = fs.writeFileSync;
+    const mkdirSpy = jest
+      .spyOn(fs, 'mkdirSync')
+      .mockImplementationOnce((...args) => {
+        realWriteFileSync(destinationPath, 'foreign content');
+        return realMkdirSync(...args);
+      });
+
+    try {
+      expect(() =>
+        new FsFileRepository().renameSync(sourcePath, destinationPath),
+      ).toThrow();
+      expect(fs.statSync(destinationPath).isFile()).toBe(true);
+      expect(fs.readFileSync(destinationPath, 'utf-8')).toBe('foreign content');
+      expect(fs.readFileSync(path.join(sourcePath, 'inner.txt'), 'utf-8')).toBe(
+        'inner',
+      );
+    } finally {
+      mkdirSpy.mockRestore();
+      fs.rmSync(directory, { recursive: true });
+    }
   });
 
   test('renameSync does not replace a destination that another writer fills in during the rename', () => {
