@@ -2,7 +2,7 @@
   "name": "replace-all-words",
   "version": "1.0.0",
   "description": "",
-  "main": "dist/index.js",
+  "main": "bin/index.js",
   "scripts": {
     "prettier": "prettier --write '**/*' --ignore-unknown --log-level warn",
     "lint": "eslint src",

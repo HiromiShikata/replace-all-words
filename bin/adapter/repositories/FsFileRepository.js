@@ -60,12 +60,24 @@ class FsFileRepository {
         this.isSymbolicLinkSync = (path) => fs.lstatSync(path).isSymbolicLink();
         this.isUtf8TextFileSync = (path) => {
             const bytes = fs.readFileSync(path);
-            if (bytes.includes(0)) {
+            const signatures = [
+                Buffer.from('%PDF-'),
+                Buffer.from([0x1f, 0x8b]),
+                Buffer.from([0x50, 0x4b, 0x03, 0x04]),
+                Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]),
+                Buffer.from([0xff, 0xd8, 0xff]),
+                Buffer.from('GIF87a'),
+                Buffer.from('GIF89a'),
+                Buffer.from([0x7f, 0x45, 0x4c, 0x46]),
+                Buffer.from([0xd0, 0xcf, 0x11, 0xe0, 0xa1, 0xb1, 0x1a, 0xe1]),
+            ];
+            if (bytes.includes(0) ||
+                signatures.some((signature) => signature.every((byte, index) => bytes[index] === byte))) {
                 return false;
             }
             try {
-                new TextDecoder('utf-8', { fatal: true }).decode(bytes);
-                return true;
+                const text = new TextDecoder('utf-8', { fatal: true }).decode(bytes);
+                return !/[\x01-\x07\x0e-\x1a\x1c-\x1f]/.test(text);
             }
             catch {
                 return false;
@@ -76,7 +88,40 @@ class FsFileRepository {
         this.readFileSync = (path) => fs.readFileSync(path, 'utf-8');
         this.writeFileSync = (path, content) => fs.writeFileSync(path, content, 'utf-8'); // use utf8 as default
         this.readdirSync = (path) => fs.readdirSync(path);
-        this.renameSync = (oldPath, newPath) => fs.renameSync(oldPath, newPath);
+        this.hardLinkCountSync = (path) => fs.lstatSync(path).nlink;
+        this.renameSync = (oldPath, newPath) => {
+            const isDirectory = fs.lstatSync(oldPath).isDirectory();
+            try {
+                if (isDirectory) {
+                    fs.mkdirSync(newPath);
+                }
+                else {
+                    fs.closeSync(fs.openSync(newPath, 'wx'));
+                }
+            }
+            catch (error) {
+                if (error instanceof Error &&
+                    'code' in error &&
+                    error.code === 'EEXIST' &&
+                    this.isSameEntrySync(oldPath, newPath)) {
+                    fs.renameSync(oldPath, newPath);
+                    return;
+                }
+                throw error;
+            }
+            try {
+                fs.renameSync(oldPath, newPath);
+            }
+            catch (error) {
+                if (isDirectory) {
+                    fs.rmdirSync(newPath);
+                }
+                else {
+                    fs.unlinkSync(newPath);
+                }
+                throw error;
+            }
+        };
     }
 }
 exports.FsFileRepository = FsFileRepository;

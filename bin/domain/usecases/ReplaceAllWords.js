@@ -74,6 +74,9 @@ class ReplaceAllWords {
                     const content = this.fileRepository.readFileSync(filePath, 'utf-8');
                     const newContent = this.replaceWordInContent(content, beforeWord, afterWord);
                     if (content !== newContent) {
+                        if (this.fileRepository.hardLinkCountSync(filePath) > 1) {
+                            throw new Error(`Cannot rewrite ${filePath}: it has more than one hard link`);
+                        }
                         this.fileRepository.writeFileSync(filePath, newContent, 'utf-8');
                     }
                 }

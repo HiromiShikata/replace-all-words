@@ -27,12 +27,28 @@ export class FsFileRepository implements FileRepository {
     fs.lstatSync(path).isSymbolicLink();
   isUtf8TextFileSync = (path: string): boolean => {
     const bytes = fs.readFileSync(path);
-    if (bytes.includes(0)) {
+    const signatures = [
+      Buffer.from('%PDF-'),
+      Buffer.from([0x1f, 0x8b]),
+      Buffer.from([0x50, 0x4b, 0x03, 0x04]),
+      Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]),
+      Buffer.from([0xff, 0xd8, 0xff]),
+      Buffer.from('GIF87a'),
+      Buffer.from('GIF89a'),
+      Buffer.from([0x7f, 0x45, 0x4c, 0x46]),
+      Buffer.from([0xd0, 0xcf, 0x11, 0xe0, 0xa1, 0xb1, 0x1a, 0xe1]),
+    ];
+    if (
+      bytes.includes(0) ||
+      signatures.some((signature) =>
+        signature.every((byte, index) => bytes[index] === byte),
+      )
+    ) {
       return false;
     }
     try {
-      new TextDecoder('utf-8', { fatal: true }).decode(bytes);
-      return true;
+      const text = new TextDecoder('utf-8', { fatal: true }).decode(bytes);
+      return !/[\x01-\x07\x0e-\x1a\x1c-\x1f]/.test(text);
     } catch {
       return false;
     }
@@ -45,6 +61,37 @@ export class FsFileRepository implements FileRepository {
     fs.writeFileSync(path, content, 'utf-8'); // use utf8 as default
 
   readdirSync = (path: string): string[] => fs.readdirSync(path);
-  renameSync = (oldPath: string, newPath: string): void =>
-    fs.renameSync(oldPath, newPath);
+  hardLinkCountSync = (path: string): number => fs.lstatSync(path).nlink;
+  renameSync = (oldPath: string, newPath: string): void => {
+    const isDirectory = fs.lstatSync(oldPath).isDirectory();
+    try {
+      if (isDirectory) {
+        fs.mkdirSync(newPath);
+      } else {
+        fs.closeSync(fs.openSync(newPath, 'wx'));
+      }
+    } catch (error) {
+      if (
+        error instanceof Error &&
+        'code' in error &&
+        error.code === 'EEXIST' &&
+        this.isSameEntrySync(oldPath, newPath)
+      ) {
+        fs.renameSync(oldPath, newPath);
+        return;
+      }
+      throw error;
+    }
+
+    try {
+      fs.renameSync(oldPath, newPath);
+    } catch (error) {
+      if (isDirectory) {
+        fs.rmdirSync(newPath);
+      } else {
+        fs.unlinkSync(newPath);
+      }
+      throw error;
+    }
+  };
 }
