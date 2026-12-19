@@ -111,6 +111,8 @@ export class FsFileRepository implements FileRepository {
           );
           moved.push(name);
         }
+        fs.chmodSync(newPath, source.mode & 0o7777);
+        fs.utimesSync(newPath, source.atime, source.mtime);
         const current = fs.lstatSync(oldPath);
         if (current.dev !== source.dev || current.ino !== source.ino) {
           throw new Error(
@@ -118,8 +120,6 @@ export class FsFileRepository implements FileRepository {
           );
         }
         fs.rmdirSync(oldPath);
-        fs.chmodSync(newPath, source.mode & 0o7777);
-        fs.utimesSync(newPath, source.atime, source.mtime);
       } catch (error) {
         const undoMessages: string[] = [];
         for (const name of moved.slice().reverse()) {
