@@ -182,6 +182,73 @@ describe('FsFileRepository', () => {
     fs.rmSync(directory, { recursive: true });
   });
 
+  test('renameSync moves a regular file when hard-link creation is refused', () => {
+    const directory = createDirectory();
+    const sourcePath = path.join(directory, 'source.txt');
+    const destinationPath = path.join(directory, 'destination.txt');
+    fs.writeFileSync(sourcePath, 'source content');
+    const linkSpy = jest.spyOn(fs, 'linkSync').mockImplementationOnce(() => {
+      throw Object.assign(new Error('EPERM: operation not permitted'), {
+        code: 'EPERM',
+      });
+    });
+
+    try {
+      expect(() =>
+        new FsFileRepository().renameSync(sourcePath, destinationPath),
+      ).not.toThrow();
+      expect(fs.readFileSync(destinationPath, 'utf-8')).toBe('source content');
+      expect(fs.existsSync(sourcePath)).toBe(false);
+    } finally {
+      linkSpy.mockRestore();
+      fs.rmSync(directory, { recursive: true });
+    }
+  });
+
+  test('renameSync removes the claimed destination directory and keeps the source when the move fails', () => {
+    const directory = createDirectory();
+    const sourcePath = path.join(directory, 'source-dir');
+    const destinationPath = path.join(directory, 'destination-dir');
+    fs.mkdirSync(sourcePath);
+    fs.writeFileSync(path.join(sourcePath, 'inner.txt'), 'inner');
+    const renameSpy = jest
+      .spyOn(fs, 'renameSync')
+      .mockImplementationOnce(() => {
+        throw Object.assign(new Error('EIO: i/o error'), { code: 'EIO' });
+      });
+
+    try {
+      expect(() =>
+        new FsFileRepository().renameSync(sourcePath, destinationPath),
+      ).toThrow();
+      expect(fs.existsSync(destinationPath)).toBe(false);
+      expect(fs.readFileSync(path.join(sourcePath, 'inner.txt'), 'utf-8')).toBe(
+        'inner',
+      );
+    } finally {
+      renameSpy.mockRestore();
+      fs.rmSync(directory, { recursive: true });
+    }
+  });
+
+  test('renameSync moves a directory to a free name with its contents', () => {
+    const directory = createDirectory();
+    const sourcePath = path.join(directory, 'source-dir');
+    const destinationPath = path.join(directory, 'destination-dir');
+    fs.mkdirSync(sourcePath);
+    fs.writeFileSync(path.join(sourcePath, 'inner.txt'), 'inner');
+
+    expect(() =>
+      new FsFileRepository().renameSync(sourcePath, destinationPath),
+    ).not.toThrow();
+    expect(
+      fs.readFileSync(path.join(destinationPath, 'inner.txt'), 'utf-8'),
+    ).toBe('inner');
+    expect(fs.existsSync(sourcePath)).toBe(false);
+
+    fs.rmSync(directory, { recursive: true });
+  });
+
   test('renameSync does not replace a destination that another writer fills in during the rename', () => {
     const directory = createDirectory();
     const sourcePath = path.join(directory, 'source.txt');
