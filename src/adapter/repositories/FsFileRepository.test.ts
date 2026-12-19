@@ -517,11 +517,14 @@ describe('FsFileRepository', () => {
     const directory = createDirectory();
     const parentPath = path.join(directory, 'parent');
     const sourcePath = path.join(parentPath, 'source-dir');
-    const destinationPath = path.join(parentPath, 'destination-dir');
+    const destinationPath = path.join(
+      directory,
+      'destination-parent',
+      'destination-dir',
+    );
     fs.mkdirSync(sourcePath, { recursive: true });
     fs.writeFileSync(path.join(sourcePath, 'a.txt'), 'a');
-    fs.mkdirSync(destinationPath);
-    fs.rmdirSync(destinationPath);
+    fs.mkdirSync(path.dirname(destinationPath), { recursive: true });
     fs.chmodSync(parentPath, 0o555);
 
     try {
