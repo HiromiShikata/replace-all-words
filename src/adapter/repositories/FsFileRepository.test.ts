@@ -212,14 +212,12 @@ describe('FsFileRepository', () => {
     fs.writeFileSync(sourcePath, 'source content');
     const realWriteFileSync = fs.writeFileSync;
     const realCopyFileSync = fs.copyFileSync;
-    const linkSpy = jest
-      .spyOn(fs, 'linkSync')
-      .mockImplementationOnce((...args) => {
-        realWriteFileSync(destinationPath, 'other writer content');
-        throw Object.assign(new Error('EPERM: operation not permitted'), {
-          code: 'EPERM',
-        });
+    const linkSpy = jest.spyOn(fs, 'linkSync').mockImplementationOnce(() => {
+      realWriteFileSync(destinationPath, 'other writer content');
+      throw Object.assign(new Error('EPERM: operation not permitted'), {
+        code: 'EPERM',
       });
+    });
     const copySpy = jest
       .spyOn(fs, 'copyFileSync')
       .mockImplementationOnce((...args) => {
@@ -388,6 +386,159 @@ describe('FsFileRepository', () => {
       );
     } finally {
       mkdirSpy.mockRestore();
+      fs.rmSync(directory, { recursive: true });
+    }
+  });
+
+  test('renameSync keeps the destination when the source disappears during the move', () => {
+    const directory = createDirectory();
+    const sourcePath = path.join(directory, 'source.txt');
+    const destinationPath = path.join(directory, 'destination.txt');
+    fs.writeFileSync(sourcePath, 'source content');
+    const realLinkSync = fs.linkSync;
+    const realUnlinkSync = fs.unlinkSync;
+    const linkSpy = jest
+      .spyOn(fs, 'linkSync')
+      .mockImplementationOnce((from, to) => {
+        realLinkSync(from, to);
+        realUnlinkSync(from);
+      });
+
+    try {
+      expect(() =>
+        new FsFileRepository().renameSync(sourcePath, destinationPath),
+      ).toThrow();
+      expect(fs.readFileSync(destinationPath, 'utf-8')).toBe('source content');
+    } finally {
+      linkSpy.mockRestore();
+      fs.rmSync(directory, { recursive: true });
+    }
+  });
+
+  test('renameSync keeps both entries when the source changes during a copy move', () => {
+    const directory = createDirectory();
+    const sourcePath = path.join(directory, 'source.txt');
+    const destinationPath = path.join(directory, 'destination.txt');
+    fs.writeFileSync(sourcePath, 'source content');
+    const realCopyFileSync = fs.copyFileSync;
+    const realWriteFileSync = fs.writeFileSync;
+    const linkSpy = jest.spyOn(fs, 'linkSync').mockImplementationOnce(() => {
+      throw Object.assign(new Error('EPERM: operation not permitted'), {
+        code: 'EPERM',
+      });
+    });
+    const copySpy = jest
+      .spyOn(fs, 'copyFileSync')
+      .mockImplementationOnce((from, to, mode) => {
+        realCopyFileSync(from, to, mode);
+        realWriteFileSync(from, 'changed');
+      });
+
+    try {
+      expect(() =>
+        new FsFileRepository().renameSync(sourcePath, destinationPath),
+      ).toThrow();
+      expect(fs.readFileSync(sourcePath, 'utf-8')).toBe('changed');
+      expect(fs.readFileSync(destinationPath, 'utf-8')).toBe('source content');
+    } finally {
+      linkSpy.mockRestore();
+      copySpy.mockRestore();
+      fs.rmSync(directory, { recursive: true });
+    }
+  });
+
+  test('renameSync removes a partial destination when a copy fails part-way', () => {
+    const directory = createDirectory();
+    const sourcePath = path.join(directory, 'source.txt');
+    const destinationPath = path.join(directory, 'destination.txt');
+    fs.writeFileSync(sourcePath, 'source content');
+    const realWriteFileSync = fs.writeFileSync;
+    const linkSpy = jest.spyOn(fs, 'linkSync').mockImplementationOnce(() => {
+      throw Object.assign(new Error('EPERM: operation not permitted'), {
+        code: 'EPERM',
+      });
+    });
+    const copySpy = jest
+      .spyOn(fs, 'copyFileSync')
+      .mockImplementationOnce((from, to) => {
+        realWriteFileSync(to, 'partial');
+        throw Object.assign(new Error('EIO: i/o error'), { code: 'EIO' });
+      });
+
+    try {
+      expect(() =>
+        new FsFileRepository().renameSync(sourcePath, destinationPath),
+      ).toThrow('EIO');
+      expect(fs.existsSync(destinationPath)).toBe(false);
+      expect(fs.readFileSync(sourcePath, 'utf-8')).toBe('source content');
+    } finally {
+      linkSpy.mockRestore();
+      copySpy.mockRestore();
+      fs.rmSync(directory, { recursive: true });
+    }
+  });
+
+  test('renameSync moves nothing when a directory in the tree is not writable', () => {
+    if (process.getuid && process.getuid() === 0) {
+      return;
+    }
+
+    const directory = createDirectory();
+    const sourcePath = path.join(directory, 'source-dir');
+    const lockedPath = path.join(sourcePath, 'locked');
+    const destinationPath = path.join(directory, 'destination-dir');
+    fs.mkdirSync(lockedPath, { recursive: true });
+    fs.writeFileSync(path.join(lockedPath, 'inner.txt'), 'inner');
+    fs.writeFileSync(path.join(sourcePath, 'top.txt'), 'top');
+    fs.chmodSync(lockedPath, 0o555);
+
+    try {
+      expect(() =>
+        new FsFileRepository().renameSync(sourcePath, destinationPath),
+      ).toThrow();
+      expect(fs.existsSync(destinationPath)).toBe(false);
+      expect(fs.readFileSync(path.join(sourcePath, 'top.txt'), 'utf-8')).toBe(
+        'top',
+      );
+      expect(fs.readFileSync(path.join(lockedPath, 'inner.txt'), 'utf-8')).toBe(
+        'inner',
+      );
+    } finally {
+      fs.chmodSync(lockedPath, 0o755);
+      fs.rmSync(directory, { recursive: true });
+    }
+  });
+
+  test('renameSync moves a directory back when moving one of its files fails', () => {
+    const directory = createDirectory();
+    const sourcePath = path.join(directory, 'source-dir');
+    const destinationPath = path.join(directory, 'destination-dir');
+    fs.mkdirSync(sourcePath);
+    fs.writeFileSync(path.join(sourcePath, 'a.txt'), 'a');
+    fs.writeFileSync(path.join(sourcePath, 'b.txt'), 'b');
+    const realLinkSync = fs.linkSync;
+    const linkSpy = jest
+      .spyOn(fs, 'linkSync')
+      .mockImplementation((from, to) => {
+        if (linkSpy.mock.calls.length === 2) {
+          throw Object.assign(new Error('EIO: i/o error'), { code: 'EIO' });
+        }
+        return realLinkSync(from, to);
+      });
+
+    try {
+      expect(() =>
+        new FsFileRepository().renameSync(sourcePath, destinationPath),
+      ).toThrow('EIO');
+      expect(fs.existsSync(destinationPath)).toBe(false);
+      expect(fs.readFileSync(path.join(sourcePath, 'a.txt'), 'utf-8')).toBe(
+        'a',
+      );
+      expect(fs.readFileSync(path.join(sourcePath, 'b.txt'), 'utf-8')).toBe(
+        'b',
+      );
+    } finally {
+      linkSpy.mockRestore();
       fs.rmSync(directory, { recursive: true });
     }
   });
