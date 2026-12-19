@@ -157,7 +157,13 @@ class FsFileRepository {
                         fs.unlinkSync(newPath);
                     }
                 }
-                catch { }
+                catch (rollbackError) {
+                    const originalMessage = error instanceof Error ? error.message : String(error);
+                    const rollbackMessage = rollbackError instanceof Error
+                        ? rollbackError.message
+                        : String(rollbackError);
+                    throw new Error(`${originalMessage}; rollback of ${newPath} also failed: ${rollbackMessage}`);
+                }
                 throw error;
             }
         };
