@@ -1,4 +1,4 @@
-import * as fs from 'fs';
+import fs from 'fs';
 import * as os from 'os';
 import * as path from 'path';
 import { FsFileRepository } from './FsFileRepository';
@@ -178,6 +178,70 @@ describe('FsFileRepository', () => {
 
     expect(fs.existsSync(sourcePath)).toBe(false);
     expect(fs.readFileSync(destinationPath, 'utf-8')).toBe('source content');
+
+    fs.rmSync(directory, { recursive: true });
+  });
+
+  test('renameSync does not replace a destination that another writer fills in during the rename', () => {
+    const directory = createDirectory();
+    const sourcePath = path.join(directory, 'source.txt');
+    const destinationPath = path.join(directory, 'destination.txt');
+    fs.writeFileSync(sourcePath, 'source content');
+    const realRenameSync = fs.renameSync;
+    const realLinkSync = fs.linkSync;
+    const realSymlinkSync = fs.symlinkSync;
+    const renameSpy = jest.spyOn(fs, 'renameSync');
+    const linkSpy = jest.spyOn(fs, 'linkSync');
+    const symlinkSpy = jest.spyOn(fs, 'symlinkSync');
+
+    renameSpy.mockImplementation((oldPath, newPath) => {
+      if (renameSpy.mock.calls.length === 1) {
+        fs.writeFileSync(destinationPath, 'other writer content');
+      }
+      return realRenameSync(oldPath, newPath);
+    });
+    linkSpy.mockImplementation((existingPath, newPath) => {
+      if (linkSpy.mock.calls.length === 1) {
+        fs.writeFileSync(destinationPath, 'other writer content');
+      }
+      return realLinkSync(existingPath, newPath);
+    });
+    symlinkSpy.mockImplementation((target, path, type) => {
+      if (symlinkSpy.mock.calls.length === 1) {
+        fs.writeFileSync(destinationPath, 'other writer content');
+      }
+      return realSymlinkSync(target, path, type);
+    });
+
+    try {
+      expect(() =>
+        new FsFileRepository().renameSync(sourcePath, destinationPath),
+      ).toThrow();
+      expect(fs.readFileSync(destinationPath, 'utf-8')).toBe(
+        'other writer content',
+      );
+      expect(fs.readFileSync(sourcePath, 'utf-8')).toBe('source content');
+    } finally {
+      renameSpy.mockRestore();
+      linkSpy.mockRestore();
+      symlinkSpy.mockRestore();
+      fs.rmSync(directory, { recursive: true });
+    }
+  });
+
+  test('renameSync moves a symbolic link to a free name and keeps it a symbolic link with the same target', () => {
+    const directory = createDirectory();
+    const targetPath = path.join(directory, 'target.txt');
+    const linkPath = path.join(directory, 'link.txt');
+    const movedLinkPath = path.join(directory, 'moved-link.txt');
+    fs.writeFileSync(targetPath, 'target content');
+    fs.symlinkSync('target.txt', linkPath);
+
+    new FsFileRepository().renameSync(linkPath, movedLinkPath);
+
+    expect(fs.lstatSync(movedLinkPath).isSymbolicLink()).toBe(true);
+    expect(fs.readlinkSync(movedLinkPath)).toBe('target.txt');
+    expect(fs.existsSync(linkPath)).toBe(false);
 
     fs.rmSync(directory, { recursive: true });
   });
