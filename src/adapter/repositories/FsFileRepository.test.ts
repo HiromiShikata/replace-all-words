@@ -575,6 +575,43 @@ describe('FsFileRepository', () => {
     }
   });
 
+  test('renameSync restores a directory when setting its mode fails after the move', () => {
+    const directory = createDirectory();
+    const sourcePath = path.join(directory, 'source-dir');
+    const destinationPath = path.join(directory, 'destination-dir');
+    fs.mkdirSync(sourcePath);
+    fs.writeFileSync(path.join(sourcePath, 'x.txt'), 'x');
+    fs.writeFileSync(path.join(sourcePath, 'y.txt'), 'y');
+    const realChmodSync = fs.chmodSync;
+    const chmodSpy = jest
+      .spyOn(fs, 'chmodSync')
+      .mockImplementation((entryPath, mode) => {
+        if (entryPath === destinationPath) {
+          throw Object.assign(new Error('EIO: simulated chmod failure'), {
+            code: 'EIO',
+          });
+        }
+        return realChmodSync(entryPath, mode);
+      });
+
+    try {
+      expect(() =>
+        new FsFileRepository().renameSync(sourcePath, destinationPath),
+      ).toThrow('EIO');
+      expect(fs.existsSync(sourcePath)).toBe(true);
+      expect(fs.readFileSync(path.join(sourcePath, 'x.txt'), 'utf-8')).toBe(
+        'x',
+      );
+      expect(fs.readFileSync(path.join(sourcePath, 'y.txt'), 'utf-8')).toBe(
+        'y',
+      );
+      expect(fs.existsSync(destinationPath)).toBe(false);
+    } finally {
+      chmodSpy.mockRestore();
+      fs.rmSync(directory, { recursive: true });
+    }
+  });
+
   test('renameSync does not replace a destination that another writer fills in during the rename', () => {
     const directory = createDirectory();
     const sourcePath = path.join(directory, 'source.txt');
