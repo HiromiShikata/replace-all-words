@@ -92,6 +92,7 @@ class FsFileRepository {
         this.hardLinkCountSync = (path) => fs.lstatSync(path).nlink;
         this.renameSync = (oldPath, newPath) => {
             if (fs.lstatSync(oldPath).isDirectory()) {
+                fs.accessSync(path.dirname(oldPath), fs.constants.W_OK);
                 this.assertSubtreeWritableSync(oldPath);
             }
             try {
@@ -129,6 +130,13 @@ class FsFileRepository {
                         this.moveEntrySync(path.join(oldPath, name), path.join(newPath, name));
                         moved.push(name);
                     }
+                    const current = fs.lstatSync(oldPath);
+                    if (current.dev !== source.dev || current.ino !== source.ino) {
+                        throw new Error(`Cannot move ${oldPath}: the source directory changed during the move`);
+                    }
+                    fs.rmdirSync(oldPath);
+                    fs.chmodSync(newPath, source.mode & 0o7777);
+                    fs.utimesSync(newPath, source.atime, source.mtime);
                 }
                 catch (error) {
                     const undoMessages = [];
@@ -163,13 +171,6 @@ class FsFileRepository {
                     }
                     throw error;
                 }
-                const current = fs.lstatSync(oldPath);
-                if (current.dev !== source.dev || current.ino !== source.ino) {
-                    throw new Error(`Cannot move ${oldPath}: the source directory changed during the move`);
-                }
-                fs.rmdirSync(oldPath);
-                fs.chmodSync(newPath, source.mode & 0o7777);
-                fs.utimesSync(newPath, source.atime, source.mtime);
                 return;
             }
             if (source.isSymbolicLink()) {
@@ -196,25 +197,10 @@ class FsFileRepository {
                                 copyError.code === 'EEXIST') {
                                 throw copyError;
                             }
-                            try {
-                                fs.lstatSync(newPath);
-                                fs.unlinkSync(newPath);
-                            }
-                            catch (removalError) {
-                                if (removalError instanceof Error &&
-                                    'code' in removalError &&
-                                    removalError.code === 'ENOENT') {
-                                    throw copyError;
-                                }
-                                const originalMessage = copyError instanceof Error
-                                    ? copyError.message
-                                    : String(copyError);
-                                const removalMessage = removalError instanceof Error
-                                    ? removalError.message
-                                    : String(removalError);
-                                throw new Error(`${originalMessage}; removal of ${newPath} also failed: ${removalMessage}`);
-                            }
-                            throw copyError;
+                            const originalMessage = copyError instanceof Error
+                                ? copyError.message
+                                : String(copyError);
+                            throw new Error(`${originalMessage}; partial copy kept at ${newPath}`);
                         }
                     }
                     else {
