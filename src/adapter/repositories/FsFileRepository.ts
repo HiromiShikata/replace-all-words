@@ -64,6 +64,9 @@ export class FsFileRepository implements FileRepository {
   readdirSync = (path: string): string[] => fs.readdirSync(path);
   hardLinkCountSync = (path: string): number => fs.lstatSync(path).nlink;
   renameSync = (oldPath: string, newPath: string): void => {
+    if (fs.lstatSync(oldPath).isDirectory()) {
+      this.assertSubtreeWritableSync(oldPath);
+    }
     try {
       this.moveEntrySync(oldPath, newPath);
     } catch (error) {
@@ -79,6 +82,18 @@ export class FsFileRepository implements FileRepository {
       throw error;
     }
   };
+  private assertSubtreeWritableSync = (directory: string): void => {
+    fs.accessSync(
+      directory,
+      fs.constants.R_OK | fs.constants.W_OK | fs.constants.X_OK,
+    );
+    for (const name of fs.readdirSync(directory)) {
+      const childPath = path.join(directory, name);
+      if (fs.lstatSync(childPath).isDirectory()) {
+        this.assertSubtreeWritableSync(childPath);
+      }
+    }
+  };
   private moveEntrySync = (oldPath: string, newPath: string): void => {
     const source = fs.lstatSync(oldPath);
     let created: fs.Stats;
@@ -86,8 +101,59 @@ export class FsFileRepository implements FileRepository {
     if (source.isDirectory()) {
       fs.mkdirSync(newPath);
       created = fs.lstatSync(newPath);
-      for (const name of fs.readdirSync(oldPath)) {
-        this.moveEntrySync(path.join(oldPath, name), path.join(newPath, name));
+      const moved: string[] = [];
+      try {
+        for (const name of fs.readdirSync(oldPath)) {
+          this.moveEntrySync(
+            path.join(oldPath, name),
+            path.join(newPath, name),
+          );
+          moved.push(name);
+        }
+      } catch (error) {
+        const undoMessages: string[] = [];
+        for (const name of moved.slice().reverse()) {
+          try {
+            this.moveEntrySync(
+              path.join(newPath, name),
+              path.join(oldPath, name),
+            );
+          } catch (undoError) {
+            undoMessages.push(
+              undoError instanceof Error
+                ? undoError.message
+                : String(undoError),
+            );
+          }
+        }
+        try {
+          const current = fs.lstatSync(newPath);
+          if (current.dev === created.dev && current.ino === created.ino) {
+            fs.rmdirSync(newPath);
+          }
+        } catch (removalError) {
+          if (!(
+            removalError instanceof Error &&
+            'code' in removalError &&
+            removalError.code === 'ENOENT'
+          )) {
+            undoMessages.push(
+              removalError instanceof Error
+                ? removalError.message
+                : String(removalError),
+            );
+          }
+        }
+        if (undoMessages.length > 0) {
+          const originalMessage =
+            error instanceof Error ? error.message : String(error);
+          throw new Error(
+            `${originalMessage}; undo of ${oldPath} also failed: ${undoMessages.join(
+              '; ',
+            )}`,
+          );
+        }
+        throw error;
       }
       const current = fs.lstatSync(oldPath);
       if (current.dev !== source.dev || current.ino !== source.ino) {
@@ -107,24 +173,65 @@ export class FsFileRepository implements FileRepository {
       try {
         fs.linkSync(oldPath, newPath);
       } catch (error) {
-        if (!(
+        if (
           error instanceof Error &&
           'code' in error &&
           (error.code === 'EPERM' ||
             error.code === 'ENOTSUP' ||
             error.code === 'EOPNOTSUPP')
-        )) {
+        ) {
+          try {
+            fs.copyFileSync(oldPath, newPath, fs.constants.COPYFILE_EXCL);
+            fs.chmodSync(newPath, source.mode & 0o7777);
+          } catch (copyError) {
+            if (
+              typeof copyError === 'object' &&
+              copyError !== null &&
+              'code' in copyError &&
+              copyError.code === 'EEXIST'
+            ) {
+              throw copyError;
+            }
+            try {
+              fs.lstatSync(newPath);
+              fs.unlinkSync(newPath);
+            } catch (removalError) {
+              if (
+                removalError instanceof Error &&
+                'code' in removalError &&
+                removalError.code === 'ENOENT'
+              ) {
+                throw copyError;
+              }
+              const originalMessage =
+                copyError instanceof Error
+                  ? copyError.message
+                  : String(copyError);
+              const removalMessage =
+                removalError instanceof Error
+                  ? removalError.message
+                  : String(removalError);
+              throw new Error(
+                `${originalMessage}; removal of ${newPath} also failed: ${removalMessage}`,
+              );
+            }
+            throw copyError;
+          }
+        } else {
           throw error;
         }
-        fs.copyFileSync(oldPath, newPath, fs.constants.COPYFILE_EXCL);
-        fs.chmodSync(newPath, source.mode & 0o7777);
       }
     }
     created = fs.lstatSync(newPath);
 
     try {
       const current = fs.lstatSync(oldPath);
-      if (current.dev !== source.dev || current.ino !== source.ino) {
+      if (
+        current.dev !== source.dev ||
+        current.ino !== source.ino ||
+        current.size !== source.size ||
+        current.mtimeMs !== source.mtimeMs
+      ) {
         throw new Error(
           `Cannot move ${oldPath}: the source changed during the move`,
         );
@@ -132,20 +239,42 @@ export class FsFileRepository implements FileRepository {
       fs.unlinkSync(oldPath);
     } catch (error) {
       try {
-        const current = fs.lstatSync(newPath);
-        if (current.dev === created.dev && current.ino === created.ino) {
-          fs.unlinkSync(newPath);
+        const currentSource = fs.lstatSync(oldPath);
+        if (
+          currentSource.dev === source.dev &&
+          currentSource.ino === source.ino &&
+          currentSource.size === source.size &&
+          currentSource.mtimeMs === source.mtimeMs
+        ) {
+          try {
+            const currentDestination = fs.lstatSync(newPath);
+            if (
+              currentDestination.dev === created.dev &&
+              currentDestination.ino === created.ino
+            ) {
+              fs.unlinkSync(newPath);
+            }
+          } catch (removalError) {
+            if (
+              removalError instanceof Error &&
+              'code' in removalError &&
+              removalError.code === 'ENOENT'
+            ) {
+              throw error;
+            }
+            const originalMessage =
+              error instanceof Error ? error.message : String(error);
+            const removalMessage =
+              removalError instanceof Error
+                ? removalError.message
+                : String(removalError);
+            throw new Error(
+              `${originalMessage}; removal of ${newPath} also failed: ${removalMessage}`,
+            );
+          }
         }
-      } catch (rollbackError) {
-        const originalMessage =
-          error instanceof Error ? error.message : String(error);
-        const rollbackMessage =
-          rollbackError instanceof Error
-            ? rollbackError.message
-            : String(rollbackError);
-        throw new Error(
-          `${originalMessage}; rollback of ${newPath} also failed: ${rollbackMessage}`,
-        );
+      } catch {
+        throw error;
       }
       throw error;
     }
