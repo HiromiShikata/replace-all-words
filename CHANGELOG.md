@@ -1,3 +1,10 @@
+## [1.2.8](https://github.com/HiromiShikata/replace-all-words/compare/v1.2.7...v1.2.8) (2026-12-19)
+
+
+### Bug Fixes
+
+* **replace-all-words:** refuse unsafe renames, rewrites and binary files; fix package entry and CI checks ([#577](https://github.com/HiromiShikata/replace-all-words/issues/577)) ([ea931ff](https://github.com/HiromiShikata/replace-all-words/commit/ea931ff6ee05890b0e5d5fa6f74b709f46ac1ddb))
+
 ## [1.2.7](https://github.com/HiromiShikata/replace-all-words/compare/v1.2.6...v1.2.7) (2026-12-18)
 
 
