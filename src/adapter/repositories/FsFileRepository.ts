@@ -1,5 +1,6 @@
 import { FileRepository } from '../../domain/usecases/adapter-interfaces/FileRepository';
 import * as fs from 'fs';
+import * as path from 'path';
 
 export class FsFileRepository implements FileRepository {
   entryExistsSync = (path: string): boolean => {
@@ -62,62 +63,9 @@ export class FsFileRepository implements FileRepository {
 
   readdirSync = (path: string): string[] => fs.readdirSync(path);
   hardLinkCountSync = (path: string): number => fs.lstatSync(path).nlink;
-  private isLinkFallbackError = (error: unknown): boolean =>
-    error instanceof Error &&
-    'code' in error &&
-    (error.code === 'EPERM' ||
-      error.code === 'ENOTSUP' ||
-      error.code === 'EOPNOTSUPP');
-  private renameWithPlaceholderSync = (
-    oldPath: string,
-    newPath: string,
-    kind: 'directory' | 'file',
-  ): void => {
-    if (kind === 'directory') {
-      fs.mkdirSync(newPath);
-    } else {
-      fs.closeSync(fs.openSync(newPath, 'wx'));
-    }
-    const claimed = fs.lstatSync(newPath);
-    try {
-      const current = fs.lstatSync(newPath);
-      if (
-        current.dev !== claimed.dev ||
-        current.ino !== claimed.ino ||
-        (kind === 'file' && current.size !== 0)
-      ) {
-        throw new Error(
-          `Cannot rename ${oldPath} to ${newPath}: the destination was changed during the rename`,
-        );
-      }
-      fs.renameSync(oldPath, newPath);
-    } catch (error) {
-      try {
-        const current = fs.lstatSync(newPath);
-        if (current.dev === claimed.dev && current.ino === claimed.ino) {
-          if (kind === 'directory') {
-            fs.rmdirSync(newPath);
-          } else {
-            fs.unlinkSync(newPath);
-          }
-        }
-      } catch {
-        throw error;
-      }
-      throw error;
-    }
-  };
   renameSync = (oldPath: string, newPath: string): void => {
-    const source = fs.lstatSync(oldPath);
     try {
-      if (source.isSymbolicLink()) {
-        fs.symlinkSync(fs.readlinkSync(oldPath), newPath);
-      } else if (source.isDirectory()) {
-        this.renameWithPlaceholderSync(oldPath, newPath, 'directory');
-        return;
-      } else {
-        fs.linkSync(oldPath, newPath);
-      }
+      this.moveEntrySync(oldPath, newPath);
     } catch (error) {
       if (
         error instanceof Error &&
@@ -128,21 +76,67 @@ export class FsFileRepository implements FileRepository {
         fs.renameSync(oldPath, newPath);
         return;
       }
-      if (
-        !source.isSymbolicLink() &&
-        !source.isDirectory() &&
-        this.isLinkFallbackError(error)
-      ) {
-        this.renameWithPlaceholderSync(oldPath, newPath, 'file');
-        return;
-      }
       throw error;
     }
+  };
+  private moveEntrySync = (oldPath: string, newPath: string): void => {
+    const source = fs.lstatSync(oldPath);
+    let created: fs.Stats;
+
+    if (source.isDirectory()) {
+      fs.mkdirSync(newPath);
+      created = fs.lstatSync(newPath);
+      for (const name of fs.readdirSync(oldPath)) {
+        this.moveEntrySync(path.join(oldPath, name), path.join(newPath, name));
+      }
+      const current = fs.lstatSync(oldPath);
+      if (current.dev !== source.dev || current.ino !== source.ino) {
+        throw new Error(
+          `Cannot move ${oldPath}: the source directory changed during the move`,
+        );
+      }
+      fs.rmdirSync(oldPath);
+      fs.chmodSync(newPath, source.mode & 0o7777);
+      fs.utimesSync(newPath, source.atime, source.mtime);
+      return;
+    }
+
+    if (source.isSymbolicLink()) {
+      fs.symlinkSync(fs.readlinkSync(oldPath), newPath);
+    } else {
+      try {
+        fs.linkSync(oldPath, newPath);
+      } catch (error) {
+        if (!(
+          error instanceof Error &&
+          'code' in error &&
+          (error.code === 'EPERM' ||
+            error.code === 'ENOTSUP' ||
+            error.code === 'EOPNOTSUPP')
+        )) {
+          throw error;
+        }
+        fs.copyFileSync(oldPath, newPath, fs.constants.COPYFILE_EXCL);
+        fs.chmodSync(newPath, source.mode & 0o7777);
+      }
+    }
+    created = fs.lstatSync(newPath);
 
     try {
+      const current = fs.lstatSync(oldPath);
+      if (current.dev !== source.dev || current.ino !== source.ino) {
+        throw new Error(
+          `Cannot move ${oldPath}: the source changed during the move`,
+        );
+      }
       fs.unlinkSync(oldPath);
     } catch (error) {
-      fs.unlinkSync(newPath);
+      try {
+        const current = fs.lstatSync(newPath);
+        if (current.dev === created.dev && current.ino === created.ino) {
+          fs.unlinkSync(newPath);
+        }
+      } catch {}
       throw error;
     }
   };
