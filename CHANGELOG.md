@@ -1,3 +1,9 @@
+## [1.2.9](https://github.com/HiromiShikata/replace-all-words/compare/v1.2.8...v1.2.9) (2026-12-27)
+
+### Bug Fixes
+
+* **security:** ignore keystore files ([#584](https://github.com/HiromiShikata/replace-all-words/issues/584)) ([d09bd59](https://github.com/HiromiShikata/replace-all-words/commit/d09bd599b36b61a3cfee4d8cb91f23dec465f6ca))
+
 ## [1.2.8](https://github.com/HiromiShikata/replace-all-words/compare/v1.2.7...v1.2.8) (2026-12-19)
 
 
