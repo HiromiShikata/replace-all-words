@@ -1,3 +1,9 @@
+## [1.2.10](https://github.com/HiromiShikata/replace-all-words/compare/v1.2.9...v1.2.10) (2026-12-31)
+
+### Bug Fixes
+
+* **deps:** update js-yaml to patched 3.15.3 and 4.3.3 ([#588](https://github.com/HiromiShikata/replace-all-words/issues/588)) ([e6bcb42](https://github.com/HiromiShikata/replace-all-words/commit/e6bcb42c4e78fce92f2d7dabc9cc0fe97fd4e1f3))
+
 ## [1.2.9](https://github.com/HiromiShikata/replace-all-words/compare/v1.2.8...v1.2.9) (2026-12-27)
 
 ### Bug Fixes
