@@ -1,3 +1,9 @@
+## [1.2.11](https://github.com/HiromiShikata/replace-all-words/compare/v1.2.10...v1.2.11) (2027-01-02)
+
+### Bug Fixes
+
+* **deps:** raise glob, minimatch and nonrecursive-glob-match past known advisories ([#589](https://github.com/HiromiShikata/replace-all-words/issues/589)) ([7ff7700](https://github.com/HiromiShikata/replace-all-words/commit/7ff770032d94fa5cb675674950ad000e458308ba))
+
 ## [1.2.10](https://github.com/HiromiShikata/replace-all-words/compare/v1.2.9...v1.2.10) (2026-12-31)
 
 ### Bug Fixes
